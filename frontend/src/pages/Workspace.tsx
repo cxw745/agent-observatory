@@ -19,6 +19,7 @@ type Props = {
 export function Workspace({ runs, datasets, registry, selected, setSelected, tick, refresh, fail }: Props) {
   const [run, setRun] = useState<RecordData | null>(null);
   const [events, setEvents] = useState<RecordData>({ items: [], total: 0 });
+  const [resources, setResources] = useState<RecordData | null>(null);
   const [source, setSource] = useState("");
   const [offset, setOffset] = useState(0);
   const [stage, setStage] = useState("prepare");
@@ -34,16 +35,19 @@ export function Workspace({ runs, datasets, registry, selected, setSelected, tic
     if (!selected) {
       setRun(null);
       setEvents({ items: [], total: 0 });
+      setResources(null);
       return;
     }
     const filters = new URLSearchParams({ limit: "100", offset: String(offset) });
     if (source) filters.set("source", source);
-    const [detail, records] = await Promise.all([
-      api(`/runs/${selected}`),
+    const [detail, records, memory] = await Promise.all([
+      api(`/runs/${selected}?compact=true`),
       api(`/runs/${selected}/events?${filters}`),
+      api(`/runs/${selected}/resources`),
     ]);
     setRun(detail);
     setEvents(records);
+    setResources(memory);
   }
 
   useEffect(() => {
@@ -134,10 +138,10 @@ export function Workspace({ runs, datasets, registry, selected, setSelected, tic
 
   return (
     <>
-      <div className="section-intro">
+      <div className="section-intro workspace-intro">
         <div>
-          <span className="eyebrow">EXECUTION WORKSPACE</span><h1>执行与处理工作台</h1>
-          <p>同一次任务的记录、系统证据与各环节结果。</p>
+          <h1>执行与处理工作台</h1>
+          <p>从任务输入、模型与工具调用，查到报告和系统证据。</p>
         </div>
         <button className="button primary" onClick={() => setCreating(true)}><Plus size={17} />现场任务</button>
       </div>
@@ -167,7 +171,7 @@ export function Workspace({ runs, datasets, registry, selected, setSelected, tic
       ) : (
         <>
           <Panel
-            title={run.title} subtitle={run.task}
+            title={run.title} subtitle={run.mode === "live" ? "真实执行" : "历史回放"}
             actions={(
               <div className="button-group">
                 <button className="button compact" onClick={publishObservation} disabled={busy}>写入Opik</button>
@@ -175,6 +179,7 @@ export function Workspace({ runs, datasets, registry, selected, setSelected, tic
                   <a className="button compact" href={observation.output.project_url} target="_blank" rel="noreferrer">打开Opik项目</a>
                 )}
                 <a className="button compact" href={`/api/runs/${selected}/report`}><FileDown size={15} />报告</a>
+                {run.summary.report_created && <a className="button compact" href={`/api/runs/${selected}/artifacts/report.csv`}>下载统计 CSV</a>}
                 <a className="button compact" href={`/api/runs/${selected}/export`}><Download size={15} />原始记录</a>
                 {run.mode === "live" && (
                   <button className="button compact" onClick={archive} disabled={busy || !["completed", "failed", "interrupted"].includes(run.state)}>
@@ -187,12 +192,36 @@ export function Workspace({ runs, datasets, registry, selected, setSelected, tic
             <div className="run-facts">
               <div><small>执行编号</small><code>{run.id}</code></div>
               <div><small>建立时间</small><span>{new Date(run.created_at).toLocaleString("zh-CN")}</span></div>
-              <div><small>记录数量</small><strong>{events.total.toLocaleString()}</strong></div>
+              <div><small>执行模型</small><strong>{run.config.model ?? "历史记录"}</strong></div>
               <div><small>已完成环节</small><strong>{run.jobs.filter((job: RecordData) => job.state === "succeeded").length}</strong></div>
+            </div>
+            <div className="run-summary">
+              <section><h3>任务输入</h3><p className="preserve-lines">{run.task}</p></section>
+              <section><h3>任务产出</h3>
+                {run.summary.actual_groups?.length ? (
+                  <table><tbody>{run.summary.actual_groups.map((group: RecordData, index: number) => (
+                    <tr key={index}><td>{String(group[run.config.group_column])}</td><td>{group.count}</td></tr>
+                  ))}</tbody></table>
+                ) : <p>{run.mode === "replay" ? "查看公开轨迹和本次分析结果。" : "产物将在现场执行后显示。"}</p>}
+                {run.summary.reference_verified && <p>已通过参考服务核查输入数据。</p>}
+                {run.summary.final_answer && <details><summary>Agent 最终回答</summary><p className="preserve-lines">{run.summary.final_answer}</p></details>}
+              </section>
             </div>
             {Object.keys(run.summary).length > 0 && (
               <details><summary>任务结果与采集记录</summary><JsonView value={run.summary} /></details>
             )}
+          </Panel>
+          <Panel title="进程内存" subtitle="Linux AgentSight 采样。RSS 峰值按进程统计，单位为 MiB。">
+            {resources?.available ? (
+              <details className="resource-table" open>
+                <summary>{resources.sample_count} 次采样，{resources.processes.length} 个进程</summary>
+                <div className="table-wrap"><table><thead><tr><th>进程</th><th>PID</th><th>RSS 峰值</th><th>采样次数</th></tr></thead>
+                  <tbody>{resources.processes.map((process: RecordData) => (
+                    <tr key={`${process.pid}-${process.command}`}><td>{process.command}</td><td>{process.pid}</td>
+                      <td>{process.peak_rss_mb} MiB</td><td>{process.sample_count}</td></tr>
+                  ))}</tbody></table></div>
+              </details>
+            ) : <div className="run-summary"><p>{run.mode === "replay" ? "这次回放没有附带进程内存采样。" : "现场采样在执行结束后显示。"}</p></div>}
           </Panel>
           <Panel
             title="六个处理环节" subtitle="每个环节独立运行，方法、参数、输入编号和输出均保留。"
@@ -221,9 +250,9 @@ export function Workspace({ runs, datasets, registry, selected, setSelected, tic
                 输入记录
                 <select value={inputJob} onChange={event => setInputJob(event.target.value)}>
                   <option value="">当前执行的全部原始事件</option>
-                  {run.jobs.filter((job: RecordData) => job.state === "succeeded" && job.output?.event_ids).map((job: RecordData) => (
+                  {run.jobs.filter((job: RecordData) => job.state === "succeeded" && job.output?.event_count !== undefined).map((job: RecordData) => (
                     <option key={job.id} value={job.id}>
-                      {registry.stages[job.stage]} · {job.output.event_ids.length} 条 · {job.id.slice(0, 8)}
+                      {registry.stages[job.stage]} · {job.output.event_count} 条 · {job.id.slice(0, 8)}
                     </option>
                   ))}
                 </select>

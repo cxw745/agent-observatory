@@ -8,11 +8,11 @@ import { Overview } from "./pages/Overview";
 import { Methods } from "./pages/Methods";
 
 const navigation = [
-  { id: "overview", label: "运行总览", icon: LayoutDashboard },
-  { id: "datasets", label: "数据集管理", icon: Database },
-  { id: "workspace", label: "执行与处理", icon: Workflow },
-  { id: "compare", label: "算法结果比较", icon: GitCompareArrows },
-  { id: "methods", label: "方法与来源", icon: Boxes },
+  { id: "overview", label: "运行总览", icon: LayoutDashboard, group: "工作空间" },
+  { id: "datasets", label: "数据集管理", icon: Database, group: "工作空间" },
+  { id: "workspace", label: "执行与处理", icon: Workflow, group: "工作空间" },
+  { id: "compare", label: "算法结果比较", icon: GitCompareArrows, group: "评估与方法" },
+  { id: "methods", label: "方法与来源", icon: Boxes, group: "评估与方法" },
 ];
 
 export default function App() {
@@ -72,10 +72,11 @@ export default function App() {
           <span className="brand-mark"><Activity size={25} /></span>
           <span>Agent Observatory<small>执行观测与故障诊断</small></span>
         </a>
-        <div className="nav-caption">项目工作空间</div>
         <nav>
-          {navigation.map(item => (
-            <button
+          {["工作空间", "评估与方法"].map(group => (
+            <div className="nav-group" key={group}>
+              <div className="nav-caption">{group}</div>
+              {navigation.filter(item => item.group === group).map(item => <button
               aria-label={item.label}
               aria-current={page === item.id ? "page" : undefined}
               className={page === item.id ? "active" : ""}
@@ -83,7 +84,8 @@ export default function App() {
               onClick={() => setPage(item.id)}
             >
               <item.icon size={19} /><span>{item.label}</span>
-            </button>
+              </button>)}
+            </div>
           ))}
         </nav>
         <div className="sidebar-footer">

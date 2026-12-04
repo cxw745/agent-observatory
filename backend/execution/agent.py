@@ -11,6 +11,7 @@ from autogen_ext.models.openai import OpenAIChatCompletionClient
 
 from backend.config import settings
 from backend.execution.tools import TaskTools
+from backend.model_catalog import model_for_run
 from backend.schemas import Event
 from backend.stages.registry import Context
 from backend.store import now
@@ -35,7 +36,7 @@ async def execute_task(context: Context, params: dict) -> dict:
     context.store.update_run(run_id, "running", "unknown", {"scenario": scenario})
     tools = TaskTools(context.store, run_id, directory, reference_url)
     model = OpenAIChatCompletionClient(
-        model=settings.model_name, base_url=context.model_base_url, api_key="local", timeout=None, max_retries=0,
+        model=model_for_run(context.run).name, base_url=context.model_base_url, api_key="local", timeout=None, max_retries=0,
         model_info={"vision": False, "function_calling": True, "json_output": True, "family": "unknown", "structured_output": True},
     )
     analyst = AssistantAgent("DataAgent", model_client=model,
@@ -46,10 +47,17 @@ async def execute_task(context: Context, params: dict) -> dict:
                               tools=[tools.count_groups, tools.verify_report],
                               description="使用工具实际生成和核对report.csv，随后给出中文结果说明。",
                               system_message="生成报告文件时调用count_groups，核对报告时调用verify_report，以实际工具回执判断是否完成。全部任务要求满足后，简短汇报文件路径、统计结果和核对结论；工具失败则说明实际错误和未完成内容。")
-    team = MagenticOneGroupChat([analyst, reviewer], model_client=model, max_turns=settings.agent_max_turns)
+    if context.run["config"].get("agent_strategy", "magentic_one") == "single":
+        runner = AssistantAgent(
+            "AuditAgent", model_client=model, tools=[tools.count_groups, tools.verify_report, tools.inspect_table],
+            system_message="先调用count_groups生成报告，再调用verify_report核对报告。根据工具返回说明实际结论。",
+            max_tool_iterations=4, reflect_on_tool_use=True,
+        )
+    else:
+        runner = MagenticOneGroupChat([analyst, reviewer], model_client=model, max_turns=settings.agent_max_turns)
     final_result = None
     try:
-        async for item in team.run_stream(task=context.run["task"]):
+        async for item in runner.run_stream(task=context.run["task"]):
             if isinstance(item, TaskResult):
                 final_result = item
             else:
@@ -71,9 +79,11 @@ async def execute_task(context: Context, params: dict) -> dict:
     reference_verified = any(event.kind == "tool_result" and event.actor in {"reference", "verify"} and event.payload["return_code"] == 0
                              for event in context.store.events(run_id) if event.source == "tool")
     correct = correct and reference_verified
+    final_message = final_result.messages[-1].content
     summary = {"report_created": report.exists(), "task_correct": correct, "reference_verified": reference_verified, "actual_groups": actual,
                "report_path": str(report) if report.exists() else None,
                "stop_reason": final_result.stop_reason, "collector": "agentsight+strace" if settings.agentsight_binary else "strace",
-               "reference_url": reference_url, "tool_calls": tools.step}
+               "reference_url": reference_url, "tool_calls": tools.step,
+               "final_answer": final_message if isinstance(final_message, str) else None}
     context.store.update_run(run_id, "completed", "succeeded" if correct else "failed", summary)
     return summary

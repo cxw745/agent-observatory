@@ -41,10 +41,12 @@ def main():
             recorded = opik.get_trace_content(result["trace_id"])
             assert recorded.input["task"] == run["task"]
             assert recorded.metadata["source_run_id"] == run["id"]
-            execution_events = client.get(f"/api/runs/{run['id']}/events", params={"limit": 1000}).raise_for_status().json()
-            expected_history = [event["event_id"] for event in execution_events["items"] if event["source"] in {"agent", "tool"}]
-            actual_history = [event["event_id"] for event in recorded.input["recorded_execution_events"]]
-            assert actual_history == expected_history
+            for source in ("agent", "tool"):
+                execution_events = client.get(f"/api/runs/{run['id']}/events",
+                                              params={"source": source, "limit": 1000}).raise_for_status().json()
+                expected_history = [event["event_id"] for event in execution_events["items"]]
+                actual_history = [event["event_id"] for event in recorded.input["recorded_execution_events"] if event["source"] == source]
+                assert actual_history == expected_history
             spans = opik.rest_client.spans.get_spans_by_project(project_id=recorded.project_id, trace_id=result["trace_id"], size=1000)
             expected_spans = result["job_spans"] + result["model_spans"] + result["tool_spans"]
             assert spans.total == expected_spans, (spans.total, expected_spans)

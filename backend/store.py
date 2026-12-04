@@ -204,17 +204,30 @@ class Store:
                        (state, outcome, encode(summary), now(), run_id))
 
     def add_event(self, run_id: str, event: Event):
-        record = event.model_dump(mode="json")
+        self.add_events(run_id, [event])
+
+    def add_events(self, run_id: str, events):
         with self.connect() as db:
-            db.execute("INSERT INTO events(id,run_id,source,kind,actor,content,data) VALUES (?,?,?,?,?,?,?)",
-                       (event.event_id, run_id, event.source, event.kind, event.actor, event.content, encode(record)))
-            text = " ".join([event.actor, event.kind, event.content, encode(event.payload)])
-            db.execute("INSERT INTO event_search(event_id, run_id, text) VALUES (?, ?, ?)", (event.event_id, run_id, text))
+            for event in events:
+                record = event.model_dump(mode="json")
+                db.execute("INSERT INTO events(id,run_id,source,kind,actor,content,data) VALUES (?,?,?,?,?,?,?)",
+                           (event.event_id, run_id, event.source, event.kind, event.actor, event.content, encode(record)))
+                text = " ".join([event.actor, event.kind, event.content, encode(event.payload)])
+                db.execute("INSERT INTO event_search(event_id, run_id, text) VALUES (?, ?, ?)", (event.event_id, run_id, text))
 
     def events(self, run_id: str) -> list[Event]:
         with self.connect() as db:
             rows = db.execute("SELECT data FROM events WHERE run_id=? ORDER BY seq", (run_id,)).fetchall()
         return [Event.model_validate_json(row[0]) for row in rows]
+
+    def event_page(self, run_id: str, source: str | None, limit: int, offset: int) -> dict:
+        condition = "run_id=? AND source=?" if source else "run_id=?"
+        parameters = [run_id, source] if source else [run_id]
+        with self.connect() as db:
+            total = db.execute(f"SELECT COUNT(*) FROM events WHERE {condition}", parameters).fetchone()[0]
+            rows = db.execute(f"SELECT data FROM events WHERE {condition} ORDER BY seq LIMIT ? OFFSET ?",
+                              [*parameters, limit, offset]).fetchall()
+        return {"total": total, "items": [json.loads(row[0]) for row in rows]}
 
     def search(self, run_id: str, query: str, limit=20, event_ids: list[str] | None = None):
         if event_ids == []:

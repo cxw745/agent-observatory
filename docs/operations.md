@@ -38,6 +38,10 @@ sudo systemctl enable --now cxw-agent-observatory.service
 
 ## 演示步骤
 
+在工作台选择「现场任务」，选择 CSV、执行模型和执行方式。单 Agent 执行表格任务；Magentic-One 提供多 Agent 协作。结果页可以直接下载统计 CSV 并查看进程内存。
+
+模型目录由服务器配置。A40-121 的三个模型需要分别填写可访问的 OpenAI 兼容地址和 `/v1/models` 返回的精确模型编号。DeepSeek 从服务器的 `OBS_DEEPSEEK_API_KEY` 读取凭据。未配置的选项会保持不可选，模型目录响应只返回名称和配置状态。
+
 安全演示按[安全演示说明](security-demo.md)进行。以下Who&When与Iris步骤用于可靠性诊断和采集功能检查。
 
 1. 打开数据集，选择Who&When公开案例，查看原文并建立回放。

@@ -18,12 +18,15 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--base-url", default="http://127.0.0.1:18765")
     parser.add_argument("--scenario", default="normal")
+    parser.add_argument("--agent-strategy", choices=["single", "magentic_one"], default="magentic_one")
+    parser.add_argument("--verify-artifacts", action="store_true")
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--restore", action="store_true")
     arguments = parser.parse_args()
     with httpx.Client(base_url=arguments.base_url, timeout=None, trust_env=False) as client:
         run = client.post("/api/runs", json={"mode": "live", "scenario": arguments.scenario,
-                                            "title": f"Iris真实统计 · {arguments.scenario}"}).raise_for_status().json()
+                                            "agent_strategy": arguments.agent_strategy,
+                                            "title": f"Iris真实统计 · {arguments.agent_strategy} · {arguments.scenario}"}).raise_for_status().json()
         print("执行", run["id"], "任务", run["execution_job_id"], flush=True)
         job = await_job(client, run["execution_job_id"])
         result = {"run_id": run["id"], "execution": job}
@@ -42,6 +45,16 @@ def main():
         else:
             assert detail["outcome"] == "failed", detail["summary"]
         assert events["total"] > 0
+        if arguments.verify_artifacts:
+            resources = client.get(f"/api/runs/{run['id']}/resources").raise_for_status().json()
+            assert resources["available"] and resources["sample_count"] > 0
+            assert sum(process["sample_count"] for process in resources["processes"]) == resources["sample_count"]
+            result["resources"] = resources
+            if arguments.scenario == "normal":
+                report = client.get(f"/api/runs/{run['id']}/artifacts/report.csv").raise_for_status()
+                assert "Iris-setosa,50" in report.text and "Iris-virginica,50" in report.text
+            comparison = client.get(f"/api/runs/{run['id']}/comparison").raise_for_status().json()
+            assert next(item for item in comparison if item["id"] == job["id"])["model_calls"] > 0
         for stage, algorithm in [("prepare", "normalize_filter"), ("associate", "identity_graph"), ("risk", "system_rules")]:
             submitted = client.post(f"/api/runs/{run['id']}/stages", json={"stage": stage, "algorithm": algorithm, "params": {}}).raise_for_status().json()
             processed = await_job(client, submitted["id"])
@@ -68,6 +81,11 @@ def main():
         archived = client.post(f"/api/runs/{run['id']}/archive", json={"version": "validation-v1", "task_type": "数据统计",
                                                                    "fault_type": "人工待复核", "labels": {}}).raise_for_status().json()
         result["archived_case_id"] = archived["id"]
+        if arguments.verify_artifacts:
+            replay = client.post("/api/runs", json={"mode": "replay", "case_id": archived["id"]}).raise_for_status().json()
+            assert replay["summary"]["os_collection"] == "historical_recorded"
+            assert replay["summary"]["os_event_count"] == events["total"]
+            result["replay_id"] = replay["id"]
         arguments.output.write_text(json.dumps(result, ensure_ascii=False, indent=2))
         print("完成", run["id"], detail["outcome"], "系统事件", events["total"], flush=True)
 

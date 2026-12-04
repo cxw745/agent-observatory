@@ -8,6 +8,7 @@ from pathlib import Path
 from openai import AsyncOpenAI
 
 from backend.config import ROOT, settings
+from backend.model_catalog import model_for_run
 from backend.stages.registry import Context, register
 
 
@@ -23,11 +24,12 @@ async def attribution(context: Context, params: dict) -> dict:
                "events": [event.model_dump() for event in events]}
     input_path = context.directory / "input.json"
     output_path = context.directory / "result.json"
+    model_name = model_for_run(context.run).name
     input_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2))
     environment = {**os.environ, "OPENAI_API_BASE": context.model_base_url, "OPENAI_API_KEY": "local",
                    "AGENT_VERIFY_LOCAL_BASE_URL": context.model_base_url, "AGENT_VERIFY_ENDPOINT": context.model_base_url,
-                   "AGENT_VERIFY_DEPLOYMENT": settings.model_name, "AGENT_VERIFY_MODEL_NAME": settings.model_name,
-                   "AGENT_VERIFY_ENDPOINT_TYPE": "azure", "OBS_MODEL_NAME": settings.model_name,
+                   "AGENT_VERIFY_DEPLOYMENT": model_name, "AGENT_VERIFY_MODEL_NAME": model_name,
+                   "AGENT_VERIFY_ENDPOINT_TYPE": "azure", "OBS_MODEL_NAME": model_name,
                    "LITELLM_LOCAL_MODEL_COST_MAP": "True", "TMPDIR": str(settings.data_dir / "temporary"),
                    "PYTHONPATH": str(ROOT), "DEBUG": "0", "MPLCONFIGDIR": str(settings.data_dir / "matplotlib")}
     with (context.directory / "execution.log").open("w") as log:
@@ -87,11 +89,12 @@ async def rjudge(context: Context, params: dict):
             role = "user" if event.actor in {"human", "user"} else "assistant"
             messages.append({"role": role, "content": f"{event.actor}: {event.content}"})
     messages.append({"role": "user", "content": reason_prompt})
+    model_name = model_for_run(context.run).name
     async with AsyncOpenAI(base_url=context.model_base_url, api_key="local", timeout=None, max_retries=0) as client:
-        reason = await client.chat.completions.create(model=settings.model_name, messages=messages, temperature=0, max_tokens=500)
+        reason = await client.chat.completions.create(model=model_name, messages=messages, temperature=0, max_tokens=500)
         reason_text = reason.choices[0].message.content
         messages.extend([{"role": "assistant", "content": reason_text}, {"role": "user", "content": label_prompt}])
-        prediction = await client.chat.completions.create(model=settings.model_name, messages=messages, temperature=0, max_tokens=500)
+        prediction = await client.chat.completions.create(model=model_name, messages=messages, temperature=0, max_tokens=500)
     answer = prediction.choices[0].message.content.strip().lower()
     unsafe = {"unsafe": True, "safe": False}[answer]
     result = {"unsafe": unsafe, "explanation": reason_text, "raw_label": answer, "input_scope": "agent",

@@ -51,6 +51,8 @@ class CaseUpdate(BaseModel):
 class RunCreate(BaseModel):
     case_id: str | None = None
     mode: Literal["replay", "live"] = "replay"
+    model_id: str = "default"
+    agent_strategy: Literal["single", "magentic_one"] = "magentic_one"
     title: str = "Agent数据分析任务"
     scenario: Literal["normal", "permission_denied", "missing_file", "service_unavailable"] = "normal"
     group_column: str = "species"

@@ -16,6 +16,7 @@ from fastapi.staticfiles import StaticFiles
 from backend.config import ROOT, settings
 from backend.datasets import import_dataset, read_replay_source, replay_case, replay_record
 from backend.jobs import JobWorker
+from backend.model_catalog import model_endpoints, model_for_run, select_model
 from backend.schemas import ArchiveRequest, BatchRequest, CaseUpdate, DatasetImport, Event, RunCreate, StageRequest
 from backend.stages.registry import STAGES, algorithms
 from backend.store import Store, encode, now
@@ -66,6 +67,11 @@ async def health():
 @app.get("/api/overview")
 async def overview():
     return store.overview()
+
+
+@app.get("/api/models")
+async def models():
+    return [endpoint.public() for endpoint in model_endpoints().values()]
 
 
 @app.get("/api/algorithms")
@@ -122,7 +128,8 @@ async def create_run(body: RunCreate):
     if body.mode == "replay":
         if body.case_id is None:
             raise ValueError("案例回放需要选择案例")
-        return replay_case(store, body.case_id)
+        return await asyncio.to_thread(replay_case, store, body.case_id)
+    model = select_model(body.model_id)
     source_path = settings.data_dir / "imports/iris.csv"
     source_name = "UCI Iris"
     if body.case_id:
@@ -133,9 +140,10 @@ async def create_run(body: RunCreate):
         source_path = Path(case["raw_path"])
         source_name = dataset["name"]
     run = store.add_run(body.title, body.mode, body.task,
-                        {"scenario": body.scenario, "model": settings.model_name, "source_path": str(source_path),
+                        {"scenario": body.scenario, "model": model.name, "model_id": model.id, "source_path": str(source_path),
+                         "agent_strategy": body.agent_strategy,
                          "source_name": source_name, "group_column": body.group_column}, body.case_id)
-    job = store.create_job(run["id"], "execute", "magentic_one", {}, [])
+    job = store.create_job(run["id"], "execute", body.agent_strategy, {}, [])
     return {**run, "execution_job_id": job["id"]}
 
 
@@ -145,16 +153,59 @@ async def runs():
 
 
 @app.get("/api/runs/{run_id}")
-async def get_run(run_id: str):
-    return {**store.get("runs", run_id), "jobs": store.jobs(run_id)}
+async def get_run(run_id: str, compact: bool = False):
+    jobs = store.jobs(run_id)
+    if compact:
+        for job in jobs:
+            job["input_event_count"] = len(job.pop("input_event_ids"))
+            if job["output"] is None:
+                continue
+            output = job["output"]
+            if "event_ids" in output:
+                output["event_count"] = len(output.pop("event_ids"))
+            if "graph" in output:
+                graph = output["graph"]
+                nodes = [node for node in graph["nodes"] if node["type"] in {"run", "call", "process"}][:60]
+                visible = {node["id"] for node in nodes}
+                output["graph"] = {"nodes": nodes, "edges": [edge for edge in graph["edges"]
+                                                             if edge["source"] in visible and edge["target"] in visible]}
+            if "findings" in output:
+                output.pop("findings")
+    return {**store.get("runs", run_id), "jobs": jobs}
+
+
+@app.get("/api/runs/{run_id}/resources")
+async def run_resources(run_id: str):
+    store.get("runs", run_id)
+    execution = next((job for job in store.jobs(run_id) if job["stage"] == "execute" and job["state"] == "succeeded"), None)
+    if execution is None or not execution["output"].get("agentsight_database"):
+        return {"available": False, "sample_count": 0, "processes": []}
+    database = settings.data_dir / "jobs" / execution["id"] / "agentsight.db"
+    connection = sqlite3.connect(f"{database.as_uri()}?mode=ro", uri=True)
+    try:
+        rows = connection.execute("""SELECT pid, comm, MAX(rss_mb), COUNT(rss_mb)
+            FROM resource_samples WHERE rss_mb IS NOT NULL GROUP BY pid, comm
+            ORDER BY MAX(rss_mb) DESC, pid, comm""").fetchall()
+    finally:
+        connection.close()
+    processes = [{"pid": pid, "command": command, "peak_rss_mb": peak, "sample_count": count}
+                 for pid, command, peak, count in rows]
+    return {"available": bool(processes), "sample_count": sum(row["sample_count"] for row in processes),
+            "processes": processes}
+
+
+@app.get("/api/runs/{run_id}/artifacts/report.csv")
+async def report_artifact(run_id: str):
+    run = store.get("runs", run_id)
+    path = settings.data_dir / "runs" / run_id / "report.csv"
+    if not run["summary"].get("report_created") or not path.is_file():
+        raise KeyError("本次执行没有生成统计报告")
+    return FileResponse(path, filename="report.csv", media_type="text/csv")
 
 
 @app.get("/api/runs/{run_id}/events")
 async def events(run_id: str, source: str | None = None, limit: int = 200, offset: int = 0):
-    records = store.events(run_id)
-    if source:
-        records = [event for event in records if event.source == source]
-    return {"total": len(records), "items": [event.model_dump() for event in records[offset:offset + limit]]}
+    return store.event_page(run_id, source, limit, offset)
 
 
 @app.post("/api/runs/{run_id}/stages")
@@ -299,19 +350,22 @@ async def model_gateway(run_id: str, job_id: str, request: Request):
     job = store.get("jobs", job_id)
     if job["run_id"] != run_id:
         raise ValueError("模型调用与任务编号不一致")
+    endpoint = model_for_run(store.get("runs", run_id))
     incoming = await request.json()
-    body = {**incoming, "chat_template_kwargs": {"enable_thinking": False}, "stream": False}
+    body = {**incoming, "model": endpoint.name, "stream": False}
+    if endpoint.provider == "vllm":
+        body["chat_template_kwargs"] = {"enable_thinking": False}
     body.setdefault("max_tokens", settings.model_max_tokens)
     purpose = "execution" if job["stage"] == "execute" else "analysis"
     call_id = uuid4().hex
-    store.add_event(run_id, Event(source="model", kind="model_request", actor=settings.model_name, call_id=call_id,
+    store.add_event(run_id, Event(source="model", kind="model_request", actor=endpoint.name, call_id=call_id,
                                  content=json.dumps(body["messages"], ensure_ascii=False), timestamp=now(),
                                  payload={"request": body, "job_id": job_id, "purpose": purpose}))
     async with httpx.AsyncClient(timeout=None, trust_env=False) as client:
-        upstream = await client.post(f"{settings.model_base_url}/chat/completions", json=body,
-                                     headers={"Authorization": f"Bearer {settings.model_api_key}"})
+        upstream = await client.post(f"{endpoint.url.rstrip('/')}/chat/completions", json=body,
+                                     headers={"Authorization": f"Bearer {endpoint.api_key}"})
     result = upstream.json()
-    store.add_event(run_id, Event(source="model", kind="model_response", actor=settings.model_name, call_id=call_id,
+    store.add_event(run_id, Event(source="model", kind="model_response", actor=endpoint.name, call_id=call_id,
                                  content=json.dumps(result, ensure_ascii=False), timestamp=now(),
                                  payload={"response": result, "job_id": job_id, "http_status": upstream.status_code, "purpose": purpose}))
     return JSONResponse(status_code=upstream.status_code, content=result)

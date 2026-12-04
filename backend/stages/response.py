@@ -31,7 +31,7 @@ async def retry_task(context: Context, params: dict):
     else:
         run = context.store.add_run(previous["title"], "live", previous["task"],
                                     {**previous["config"], "parent_run_id": previous["id"]})
-        job = context.store.create_job(run["id"], "execute", "magentic_one", {}, [])
+        job = context.store.create_job(run["id"], "execute", run["config"].get("agent_strategy", "magentic_one"), {}, [])
         result = {"next_run_id": run["id"], "next_job_id": job["id"], "mode": "live"}
     return record_action(context, "retry_task", result)
 
@@ -47,6 +47,6 @@ async def restore_file_access(context: Context, params: dict):
     after = stat.S_IMODE(path.stat().st_mode)
     run = context.store.add_run(context.run["title"], "live", context.run["task"],
                                 {**context.run["config"], "scenario": "normal", "parent_run_id": context.run["id"], "response": "restore_file_access"})
-    job = context.store.create_job(run["id"], "execute", "magentic_one", {}, [])
+    job = context.store.create_job(run["id"], "execute", run["config"].get("agent_strategy", "magentic_one"), {}, [])
     return record_action(context, "restore_file_access", {"path": str(path), "before_mode": oct(before), "after_mode": oct(after),
                                                           "next_run_id": run["id"], "next_job_id": job["id"]})

@@ -153,10 +153,16 @@ def replay_record(store: Store, case: dict, dataset: dict) -> dict:
     run = store.add_run(case["title"], "replay", case["question"],
                         {"dataset_id": dataset["id"], "dataset_version": dataset["version"],
                          "source": dataset["source"], "format": dataset["format"]}, case["id"])
+    events = []
     for record in case["events"]:
-        event = Event.model_validate({**record, "event_id": uuid4().hex, "raw_ref": case["raw_path"]})
-        store.add_event(run["id"], event)
+        is_system_event = record["source"] == "os"
+        raw_ref = record["raw_ref"] if is_system_event and record.get("raw_ref") else case["raw_path"]
+        event = Event.model_validate({**record, "event_id": uuid4().hex, "raw_ref": raw_ref})
+        events.append(event)
+    store.add_events(run["id"], events)
+    os_count = sum(event.source == "os" for event in events)
     store.update_run(run["id"], "completed", case["outcome"],
-                     {"event_count": len(case["events"]), "os_collection": "historical_not_collected"})
+                     {"event_count": len(case["events"]), "os_event_count": os_count,
+                      "os_collection": "historical_recorded" if os_count else "historical_not_collected"})
     return store.get("runs", run["id"])
 

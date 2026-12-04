@@ -57,6 +57,7 @@ uv run python -m uvicorn backend.main:app --host 127.0.0.1 --port 8765
 | [原图与系统架构](docs/architecture.md) | 原架构图的对应关系、采用的技术及能力范围 |
 | [部署、数据与产品说明](docs/product-walkthrough.md) | 服务器分工、数据质量、Opik页面与Agent审计区别 |
 | [安全演示说明](docs/security-demo.md) | 安全案例、已验证功能、现场采集的后续内容 |
+| [接口与演示范围](docs/interface-audit.md) | 现场任务、历史回放、进程内存及已提供的接口 |
 | [SVG架构图](docs/system-overview.svg) | 开源组件、本项目开发部分与待验证范围 |
 | [现成平台复用](docs/platform-reuse.md) | Opik复用范围、接口分工和不调用模型的验证安排 |
 | [部署与演示](docs/operations.md) | 服务器部署、模型连接、演示与验证命令 |

@@ -82,10 +82,13 @@ export function JobResult({ job, stageName }: { job: RecordData; stageName?: str
       {output?.cause && <p className="job-cause">{output.cause}</p>}
       {expanded && (
         <div className="job-details">
-          <dl className="metadata"><dt>运行编号</dt><dd>{job.id}</dd><dt>输入事件</dt><dd>{job.input_event_ids.length} 条</dd></dl>
+          <dl className="metadata"><dt>运行编号</dt><dd>{job.id}</dd><dt>输入事件</dt><dd>{job.input_event_count ?? job.input_event_ids?.length} 条</dd></dl>
           {job.error
             ? <pre className="error-pre">{job.error}</pre>
             : <JsonView value={output ?? { status: "等待执行结果" }} />}
+          {job.input_event_count !== undefined && job.state === "succeeded" && (
+            <a href={`/api/jobs/${job.id}`} target="_blank" rel="noreferrer">查看完整结果 JSON</a>
+          )}
         </div>
       )}
     </article>

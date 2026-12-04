@@ -109,7 +109,7 @@ class ObservationPublisher:
         job_spans = self.publish_jobs(trace_id, jobs)
         execution_span = next((job_spans[job["id"]] for job in jobs
                                if job["stage"] == "execute" and job["id"] in job_spans), None)
-        tool_count = self.publish_tools(trace_id, events, execution_span)
+        tool_count = self.publish_tools(trace_id, events, execution_span, run["mode"])
         model_count = self.publish_models(trace_id, events, job_spans)
         experiment_count = self.publish_experiments(run, jobs, case) if case else 0
         if not self.client.flush(timeout=60):
@@ -161,9 +161,11 @@ class ObservationPublisher:
             )
         return identifiers
 
-    def publish_tools(self, trace_id: str, events: list, execution_span: str | None) -> int:
-        calls = {event.call_id: event for event in events if event.source == "tool" and event.kind == "tool_call"}
-        results = {event.call_id: event for event in events if event.source == "tool" and event.kind == "tool_result"}
+    def publish_tools(self, trace_id: str, events: list, execution_span: str | None, mode: str) -> int:
+        calls = {event.call_id: event for event in events
+                 if event.source == "tool" and event.kind == "tool_call" and event.call_id and event.timestamp}
+        results = {event.call_id: event for event in events
+                   if event.source == "tool" and event.kind == "tool_result" and event.call_id and event.timestamp}
         os_events = defaultdict(list)
         for event in events:
             if event.source == "os":
@@ -173,7 +175,7 @@ class ObservationPublisher:
             related = os_events[call_id]
             errors = [event for event in related if event.payload.get("errno")]
             self.client.span(
-                id=self.link("tool", call_id)["remote_id"],
+                id=self.link("tool", f"{trace_id}:{call_id}" if mode == "replay" else call_id)["remote_id"],
                 trace_id=trace_id,
                 parent_span_id=execution_span,
                 name=call.actor,
@@ -236,13 +238,14 @@ class ObservationPublisher:
                 count += 1
                 continue
             evaluation = job["output"].get("evaluation", {})
+            model_name = run["config"].get("model", settings.model_name)
             scores = [{"name": key, "value": float(evaluation[key]), "source": "sdk"}
                       for key in ["step_correct", "component_correct", "step_within_one", "correct"]
                       if key in evaluation]
             source_key = encode({"dataset": case["dataset_id"], "algorithm": job["algorithm"],
                                  "algorithm_version": job["output"].get("source", "未记录"),
                                  "input_scope": job["output"].get("input_scope", "原始事件"),
-                                 "model": run["config"].get("model", settings.model_name), "params": job["params"]})
+                                 "model": model_name, "params": job["params"]})
             experiment_id = self.link("experiment", source_key)["remote_id"]
             item = {
                 "dataset_item_id": case["item_id"],
@@ -259,7 +262,7 @@ class ObservationPublisher:
             }
             self.client.rest_client.experiments.experiment_items_bulk(
                 experiment_id=experiment_id,
-                experiment_name=f"{job['algorithm']} / {settings.model_name}",
+                experiment_name=f"{job['algorithm']} / {model_name}",
                 dataset_name=case["dataset_name"],
                 project_name=settings.opik_project,
                 items=[item],
