@@ -15,6 +15,7 @@ type Props = {
 
 export function Datasets({ datasets, registry, onRun, refresh, fail }: Props) {
   const [dataset, setDataset] = useState("");
+  const [domain, setDomain] = useState("security");
   const [query, setQuery] = useState("");
   const [outcome, setOutcome] = useState("");
   const [cases, setCases] = useState<RecordData>({ total: 0, items: [] });
@@ -27,6 +28,7 @@ export function Datasets({ datasets, registry, onRun, refresh, fail }: Props) {
   async function load() {
     const parameters = new URLSearchParams({ limit: "30", offset: String(offset) });
     if (dataset) parameters.set("dataset_id", dataset);
+    if (domain) parameters.set("audit_domain", domain);
     if (query) parameters.set("search", query);
     if (outcome) parameters.set("outcome", outcome);
     setCases(await api(`/cases?${parameters}`));
@@ -34,7 +36,7 @@ export function Datasets({ datasets, registry, onRun, refresh, fail }: Props) {
 
   useEffect(() => {
     load().catch(error => fail(error.message));
-  }, [dataset, query, outcome, offset, datasets.length]);
+  }, [dataset, domain, query, outcome, offset, datasets.length]);
 
   async function inspect(id: string) {
     const record = await api(`/cases/${id}`);
@@ -80,6 +82,7 @@ export function Datasets({ datasets, registry, onRun, refresh, fail }: Props) {
 
   function clearFilters() {
     setDataset("");
+    setDomain("");
     setOutcome("");
     setQuery("");
     setOffset(0);
@@ -91,12 +94,12 @@ export function Datasets({ datasets, registry, onRun, refresh, fail }: Props) {
         <div>
           <span className="eyebrow">DATA LIBRARY</span>
           <h1>数据集管理</h1>
-          <p>公开案例与现场记录按来源、版本和类别保存。</p>
+          <p>安全审计与可靠性诊断分别管理，原始数据和人工标签分别保存。</p>
         </div>
         <button className="button primary" onClick={() => setUpload(true)}><Upload size={17} />导入数据</button>
       </div>
       <div className="dataset-grid">
-        {datasets.map(item => (
+        {datasets.filter(item => !domain || item.audit_domain === domain).map(item => (
           <button
             key={item.id}
             className={`dataset-card ${dataset === item.id ? "selected" : ""}`}
@@ -122,6 +125,13 @@ export function Datasets({ datasets, registry, onRun, refresh, fail }: Props) {
         actions={<button className="button subtle" onClick={clearFilters}>全部数据</button>}
       >
         <div className="filters">
+          <select aria-label="审计方向" value={domain} onChange={event => { setDomain(event.target.value); setDataset(""); setOffset(0); }}>
+            <option value="security">安全审计</option>
+            <option value="reliability">可靠性诊断</option>
+            <option value="task_input">任务输入</option>
+            <option value="unclassified">未分类</option>
+            <option value="">全部方向</option>
+          </select>
           <input
             className="search-input"
             value={query}
@@ -202,7 +212,7 @@ export function Datasets({ datasets, registry, onRun, refresh, fail }: Props) {
           </section>
         </div>
       )}
-      {upload && <DatasetUpload onClose={() => setUpload(false)} onImported={refresh} fail={fail} />}
+      {upload && <DatasetUpload onClose={() => setUpload(false)} onImported={() => { setDomain(""); setDataset(""); setOffset(0); refresh(); }} fail={fail} />}
     </>
   );
 }

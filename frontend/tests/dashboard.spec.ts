@@ -6,6 +6,7 @@ test("公开数据、案例回放、六环节与来源页面使用真实后端",
   await expect(page.getByRole("heading", { name: "执行观测与故障诊断", exact: true })).toBeVisible();
   await expect(page.locator(".environment").getByText("11", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "数据集管理", exact: true }).click();
+  await page.getByLabel("审计方向").selectOption("reliability");
   await expect(page.locator(".dataset-card").first()).toBeVisible();
   await page.getByRole("button", { name: /Who&When · Hand-Crafted/ }).click();
   await expect(page.getByText(/共 58 条/)).toBeVisible();

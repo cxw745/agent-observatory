@@ -24,7 +24,7 @@ class DatasetImport(BaseModel):
     name: str
     source: str
     version: str
-    format: Literal["who_when", "paired_rjudge", "paired_provenance", "normalized", "csv"]
+    format: Literal["who_when", "rjudge", "paired_rjudge", "paired_provenance", "normalized", "csv"]
     path: str
     task_type: str = "故障诊断"
     metadata: dict[str, Any] = Field(default_factory=dict)

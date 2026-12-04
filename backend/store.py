@@ -10,6 +10,17 @@ from uuid6 import uuid7
 from backend.schemas import Event
 
 
+DATASET_DOMAIN_SQL = """COALESCE(json_extract(d.metadata, '$.audit_domain'),
+    CASE d.format
+        WHEN 'rjudge' THEN 'security'
+        WHEN 'paired_rjudge' THEN 'security'
+        WHEN 'paired_provenance' THEN 'security'
+        WHEN 'who_when' THEN 'reliability'
+        WHEN 'csv' THEN 'task_input'
+        ELSE 'unclassified'
+    END)"""
+
+
 def now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
@@ -135,13 +146,13 @@ class Store:
 
     def list_datasets(self) -> list[dict]:
         with self.connect() as db:
-            rows = db.execute("""
-                SELECT d.*, COUNT(c.id) AS case_count FROM datasets d
+            rows = db.execute(f"""
+                SELECT d.*, COUNT(c.id) AS case_count, {DATASET_DOMAIN_SQL} AS audit_domain FROM datasets d
                 LEFT JOIN cases c ON c.dataset_id=d.id GROUP BY d.id ORDER BY d.created_at
             """).fetchall()
         return [self.decode(dict(row)) for row in rows]
 
-    def list_cases(self, dataset_id=None, outcome=None, fault_type=None, task_type=None, search=None, limit=100, offset=0):
+    def list_cases(self, dataset_id=None, outcome=None, fault_type=None, task_type=None, search=None, limit=100, offset=0, audit_domain=None):
         clauses = []
         values = []
         for key, value in [("dataset_id", dataset_id), ("outcome", outcome), ("fault_type", fault_type), ("task_type", task_type)]:
@@ -151,9 +162,12 @@ class Store:
         if search:
             clauses.append("(c.title LIKE ? OR c.question LIKE ?)")
             values.extend([f"%{search}%", f"%{search}%"])
+        if audit_domain:
+            clauses.append(f"{DATASET_DOMAIN_SQL}=?")
+            values.append(audit_domain)
         condition = " WHERE " + " AND ".join(clauses) if clauses else ""
         with self.connect() as db:
-            total = db.execute("SELECT COUNT(*) FROM cases c" + condition, values).fetchone()[0]
+            total = db.execute("SELECT COUNT(*) FROM cases c JOIN datasets d ON d.id=c.dataset_id" + condition, values).fetchone()[0]
             rows = db.execute("""
                 SELECT c.id, c.dataset_id, c.source_id, c.title, c.question, c.task_type,
                     c.outcome, c.fault_type, c.labels, c.updated_at, d.name AS dataset_name,

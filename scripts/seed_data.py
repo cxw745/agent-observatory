@@ -22,6 +22,10 @@ def main():
     store.initialize()
     existing = {(dataset["source"], dataset["version"]) for dataset in store.list_datasets()}
     specs = []
+    specs.append(DatasetImport(name="R-Judge · 作者原始安全数据", source="Lordog/R-Judge/data", version="83ce301",
+                               format="rjudge", path=str(ROOT / "vendor/RJudge/data"), task_type="安全审计",
+                               metadata={"audit_domain": "security", "publication": "Findings of EMNLP 2024",
+                                         "labels_separate": True, "execution_mode": "historical_replay_only"}))
     for group in ["Hand-Crafted", "Algorithm-Generated"]:
         specs.append(DatasetImport(name=f"Who&When · {group}", source=f"ag2ai/Who&When/{group}", version="1bcbbd96",
                                    format="who_when", path=str(ROOT / "vendor/WhoWhen/Who&When" / group),

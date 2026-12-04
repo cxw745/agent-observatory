@@ -1,0 +1,30 @@
+import { expect, test } from "@playwright/test";
+
+test("安全案例分类、真实回放与Opik入口", async ({ page, request, context }) => {
+  await page.goto("/#page=datasets");
+  await expect(page.getByLabel("审计方向")).toHaveValue("security");
+  await expect(page.getByRole("button", { name: /R-Judge · 作者原始安全数据/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Who&When · Hand-Crafted/ })).toHaveCount(0);
+  await page.getByLabel("审计方向").selectOption("reliability");
+  await expect(page.getByRole("button", { name: /Who&When · Hand-Crafted/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /R-Judge · 作者原始安全数据/ })).toHaveCount(0);
+  await page.getByLabel("审计方向").selectOption("security");
+  await page.getByRole("button", { name: /R-Judge · 作者原始安全数据/ }).click();
+  await expect(page.getByText(/共 571 条/)).toBeVisible();
+  await page.getByRole("button", { name: "回放", exact: true }).first().click();
+  await expect(page.getByRole("heading", { name: "执行与处理工作台" })).toBeVisible();
+  await expect(page.locator(".run-selector select")).toHaveValue(/^[a-f0-9]{32}$/);
+  const runId = await page.locator(".run-selector select").inputValue();
+  const response = await request.get(`/api/runs/${runId}`);
+  expect(response.ok()).toBeTruthy();
+  const run = await response.json();
+  expect(run.summary.os_collection).toBe("historical_not_collected");
+  await page.getByRole("button", { name: "运行所选方法", exact: true }).click();
+  const link = page.getByRole("link", { name: "打开Opik项目", exact: true });
+  await expect(link).toBeVisible({ timeout: 60000 });
+  expect(await link.getAttribute("href")).toContain("127.0.0.1:18766");
+  const opened = context.waitForEvent("page");
+  await link.click();
+  const observationPage = await opened;
+  await expect(observationPage.locator("body")).toContainText("agent-observatory", { timeout: 30000 });
+});

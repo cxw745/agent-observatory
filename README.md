@@ -1,6 +1,6 @@
 # Agent Observatory
 
-一个在浏览器中查看Agent执行过程、管理实验数据、分析故障原因的实验平台。
+一个在浏览器中查看Agent执行过程、管理安全数据、分析风险来源的实验平台。主要开发、调试与部署环境为cxw-745，本地保存代码与文档备份。
 
 可以导入公开案例重新分析，也可以让Agent实际读取CSV、查询参考服务、生成报告，同时记录工具调用和Linux系统调用。六个处理环节分别管理，后续可以替换其中任意一个算法。
 
@@ -34,7 +34,7 @@ uv run python -m scripts.seed_data
 cp .env.example .env
 ```
 
-填写`.env`中的模型地址和模型名称。默认导入Who&When的184条公开案例和一个Iris输入案例。既有实验配对数据通过`--paired-directory`单独导入，具体格式见[数据说明](docs/data.md)。
+填写`.env`中的模型地址和模型名称。默认导入R-Judge的571条原始安全记录、Who&When的184条案例和一个Iris输入案例，分别分类。既有实验配对数据通过`--paired-directory`单独导入，具体格式见[数据说明](docs/data.md)。
 
 构建前端并启动服务：
 
@@ -55,6 +55,9 @@ uv run python -m uvicorn backend.main:app --host 127.0.0.1 --port 8765
 | [需求与实现说明](需求与实现说明.md) | 产品范围、输入输出、验收条件 |
 | [研究与产品实施方案](研究与产品实施方案.md) | 当前程序结构、算法接口与运行方式 |
 | [原图与系统架构](docs/architecture.md) | 原架构图的对应关系、采用的技术及能力范围 |
+| [部署、数据与产品说明](docs/product-walkthrough.md) | 服务器分工、数据质量、Opik页面与Agent审计区别 |
+| [安全演示说明](docs/security-demo.md) | 安全案例、已验证功能、现场采集的后续内容 |
+| [SVG架构图](docs/system-overview.svg) | 开源组件、本项目开发部分与待验证范围 |
 | [现成平台复用](docs/platform-reuse.md) | Opik复用范围、接口分工和不调用模型的验证安排 |
 | [部署与演示](docs/operations.md) | 服务器部署、模型连接、演示与验证命令 |
 | [算法接入](docs/algorithms.md) | 六个环节怎样接入和替换算法 |

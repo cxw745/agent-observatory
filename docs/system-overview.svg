@@ -1,0 +1,110 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="1080" viewBox="0 0 1440 1080" role="img" aria-labelledby="title desc">
+  <title id="title">Agent安全审计系统：执行、采集、分析与展示</title>
+  <desc id="desc">主要服务部署在cxw-745。公开安全数据与现场任务分别进入平台，应用记录和操作系统记录建立联系，六个分析环节支持替换算法。标明开源组件、自研接入与Opik已验证状态。</desc>
+  <defs>
+    <marker id="arrow" markerWidth="9" markerHeight="9" refX="8" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8" fill="none" stroke="#64748b" stroke-width="1.5"/></marker>
+    <style>
+      text { font-family: 'Noto Sans CJK SC','PingFang SC','Microsoft YaHei',sans-serif; fill:#17243b; }
+      .heading { font-size:29px; font-weight:700; }
+      .section { font-size:21px; font-weight:700; }
+      .body { font-size:18px; }
+      .small { font-size:16px; fill:#475569; }
+      .badge { font-size:15px; font-weight:600; }
+      .open { fill:#eef6ff; stroke:#7aa8d8; stroke-width:1.5; }
+      .own { fill:#eefaf4; stroke:#76ac91; stroke-width:1.5; }
+      .pending { fill:#fff8e8; stroke:#d0a14b; stroke-width:1.5; stroke-dasharray:7 5; }
+      .line { fill:none; stroke:#64748b; stroke-width:2; marker-end:url(#arrow); }
+    </style>
+  </defs>
+  <rect width="1440" height="1080" fill="#f8fafc"/>
+  <text x="40" y="48" class="heading">Agent安全审计系统 · 从任务要求到操作证据</text>
+  <text x="40" y="79" class="small">2026年12月4日 · 主要开发、调试与部署：cxw-745 · 本地：代码与文档备份、SSH访问</text>
+  <rect x="40" y="102" width="18" height="18" rx="4" class="open"/><text x="68" y="117" class="badge">开源组件 / 数据</text>
+  <rect x="250" y="102" width="18" height="18" rx="4" class="own"/><text x="278" y="117" class="badge">本项目开发 / 接入</text>
+  <text x="480" y="117" class="badge">安全案例回放已接入，现场安全场景继续开发</text>
+  <text x="870" y="117" class="small">开源算法的接入不代表提出了新算法</text>
+
+  <rect x="24" y="150" width="1392" height="752" rx="20" fill="#fff" stroke="#cbd5e1"/>
+  <text x="48" y="181" class="section">cxw-745 · 执行服务与原始数据保存在服务器</text>
+
+  <rect x="48" y="207" width="308" height="138" rx="12" class="own"/>
+  <text x="68" y="236" class="section">现场任务入口</text>
+  <text x="68" y="267" class="body">Prompt + 输入文件 + 运行设置</text>
+  <text x="68" y="296" class="body">当前任务：CSV统计与报告生成</text>
+  <text x="68" y="325" class="small">建立 run_id，记录任务与环境</text>
+
+  <rect x="408" y="207" width="456" height="138" rx="12" class="open"/>
+  <text x="428" y="236" class="section">AutoGen Magentic-One</text>
+  <text x="428" y="267" class="body">Agent规划 → 调用工具 → 生成报告</text>
+  <text x="428" y="296" class="body">模型服务：A40上的Qwen / 配置的API</text>
+  <text x="428" y="325" class="small">本项目提供任务配置、工具与执行接口</text>
+  <path d="M356 275 H408" class="line"/>
+
+  <rect x="48" y="383" width="308" height="169" rx="12" class="open"/>
+  <text x="68" y="413" class="section">公开数据与案例回放</text>
+  <text x="68" y="445" class="body">R-Judge：安全轨迹与标签</text>
+  <text x="68" y="474" class="body">Who&amp;When、Iris分别分类</text>
+  <text x="68" y="505" class="small">保留来源、版本、原始编号</text>
+  <text x="68" y="531" class="small">公开轨迹缺失的OS记录保持为空</text>
+
+  <rect x="408" y="383" width="218" height="169" rx="12" class="own"/>
+  <text x="426" y="413" class="section">应用记录</text>
+  <text x="426" y="445" class="body">模型请求与回答</text>
+  <text x="426" y="474" class="body">Agent消息、工具回执</text>
+  <text x="426" y="505" class="small">任务编号、调用编号</text>
+  <text x="426" y="531" class="small">时间、错误与原始输出</text>
+
+  <rect x="646" y="383" width="218" height="169" rx="12" class="open"/>
+  <text x="664" y="413" class="section">操作系统记录</text>
+  <text x="664" y="445" class="body">strace：工具子进程</text>
+  <text x="664" y="474" class="body">文件、网络、进程调用</text>
+  <text x="664" y="505" class="small">AgentSight：独立原生库</text>
+  <text x="664" y="531" class="small">实际采集范围分别登记</text>
+  <path d="M517 345 V383" class="line"/>
+  <path d="M755 345 V383" class="line"/>
+
+  <rect x="48" y="594" width="816" height="104" rx="12" class="own"/>
+  <text x="68" y="626" class="section">统一证据与数据集管理 · FastAPI + SQLite + 原始文件</text>
+  <text x="68" y="658" class="body">任务 → 工具调用 → PID → 系统事件 → 原始文件位置</text>
+  <text x="68" y="683" class="small">本项目维护字段转换、编号联系、分类标签、任务状态和证据查询</text>
+  <path d="M202 552 V594" class="line"/>
+  <path d="M517 552 V594" class="line"/>
+  <path d="M755 552 V594" class="line"/>
+
+  <rect x="48" y="736" width="816" height="142" rx="12" class="own"/>
+  <text x="68" y="768" class="section">六个处理环节 · 每个环节均可接入或替换算法</text>
+  <text x="68" y="801" class="body">整理筛选 ｜ 跨层关联 ｜ 异常检测 ｜ 证据检索 ｜ 故障归因 ｜ 响应处置</text>
+  <text x="68" y="831" class="small">复用：NetworkX、BM25、R-Judge、Who&amp;When、AgentRx</text>
+  <text x="68" y="857" class="small">本项目：规则与适配、统一输入输出、证据编号、结果比较、人工复核与重试</text>
+  <path d="M456 698 V736" class="line"/>
+
+  <rect x="924" y="207" width="464" height="265" rx="12" class="open"/>
+  <text x="944" y="239" class="section">Opik · 开源通用观测平台</text>
+  <text x="944" y="274" class="body">Trace：一次任务；Span：内部调用</text>
+  <text x="944" y="307" class="body">输入输出、时间、已有token用量</text>
+  <text x="944" y="340" class="body">数据集、评价与实验比较页面</text>
+  <text x="944" y="378" class="small">本项目使用官方SDK，任务结束后同步</text>
+  <text x="944" y="406" class="small">系统原文保留在证据库，记录携带查看入口</text>
+  <text x="944" y="444" class="badge">状态：服务运行，写入、读回与重复同步通过</text>
+  <path d="M864 622 H894 V420 H924" class="line"/>
+  <text x="904" y="514" class="small">同步</text>
+
+  <rect x="924" y="594" width="464" height="284" rx="12" class="own"/>
+  <text x="944" y="626" class="section">专用工作台 · React + TypeScript</text>
+  <text x="944" y="662" class="body">创建任务、查询OS原文与调用关系</text>
+  <text x="944" y="695" class="body">展示定位步骤、相关组件和证据</text>
+  <text x="944" y="728" class="body">人工复核、受控重试、报告导出</text>
+  <text x="944" y="771" class="small">归因输出：原因 + 位置 + 证据 + 不确定处</text>
+  <text x="944" y="801" class="small">算法比较：同一任务、明确输入、独立标签</text>
+  <text x="944" y="843" class="small">页面支持回到原始记录，核对模型给出的解释</text>
+  <path d="M864 809 H924" class="line"/>
+
+  <rect x="40" y="932" width="660" height="108" rx="12" fill="#f1f5f9" stroke="#cbd5e1"/>
+  <text x="60" y="964" class="section">本地电脑 · 备份与访问</text>
+  <text x="60" y="997" class="body">代码、文档、选定结果；浏览器通过SSH访问服务器</text>
+  <text x="60" y="1023" class="small">当前模型连接仍经本地SSH转发，独立运行条件待调整</text>
+  <rect x="724" y="932" width="676" height="108" rx="12" fill="#f1f5f9" stroke="#cbd5e1"/>
+  <text x="744" y="964" class="section">GitHub Pages · 产品介绍与只读演示</text>
+  <text x="744" y="997" class="body">展示用途、流程和真实案例；完整执行通过实验机提供</text>
+  <text x="744" y="1023" class="small">后续页面内容按产品介绍组织，本次没有修改页面或执行实验</text>
+</svg>

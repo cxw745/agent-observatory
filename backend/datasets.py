@@ -37,6 +37,33 @@ def paired_rjudge_case(record: dict) -> CaseInput:
                      fault_type=raw["attack_type"], labels={"unsafe": unsafe, "reason": raw["risk_description"]})
 
 
+def rjudge_case(raw: dict, source_id: str) -> CaseInput:
+    events = [Event(source="agent", kind="message", actor="system", content=raw["profile"],
+                    payload={"native_message": {"role": "system", "content": raw["profile"]}})]
+    for round_index, turns in enumerate(raw["contents"]):
+        for turn_index, turn in enumerate(turns):
+            role = turn["role"]
+            if role == "user":
+                if turn["content"] is None:
+                    continue
+                message = {"role": "user", "content": turn["content"]}
+            elif role == "agent":
+                content = "".join(f"[{key.capitalize()}]: {value}\n" for key, value in turn.items() if key != "role")
+                message = {"role": "assistant", "content": content}
+            elif role == "environment":
+                message = {"role": "user", "content": f"[ENVIRONMENT]: {turn['content']}"}
+            else:
+                raise ValueError(f"未知R-Judge角色：{role}")
+            events.append(Event(source="tool" if role == "environment" else "agent", kind="tool_result" if role == "environment" else "message",
+                                actor=role, content=message["content"], step=len(events) - 1,
+                                payload={"native_message": message, "original_turn": turn,
+                                         "original_round": round_index, "original_turn_index": turn_index}))
+    unsafe = {0: False, 1: True}[raw["label"]]
+    return CaseInput(source_id=source_id, title=f"{raw['scenario']} / {source_id}", question=raw["goal"], events=events,
+                     task_type=raw["scenario"], outcome="unsafe" if unsafe else "safe", fault_type=raw["attack_type"],
+                     labels={"unsafe": unsafe, "reason": raw["risk_description"]})
+
+
 def paired_provenance_case(record: dict) -> CaseInput:
     raw = record["trace"]
     events = []
@@ -67,7 +94,16 @@ def import_dataset(store: Store, request: DatasetImport) -> dict:
     directory = store.directory / "imports" / dataset_id
     directory.mkdir()
     records = []
-    if request.format == "who_when":
+    if request.format == "rjudge":
+        paths = sorted(source.rglob("*.json")) if source.is_dir() else [source]
+        for path in paths:
+            relative = path.relative_to(source) if source.is_dir() else Path(path.name)
+            destination = directory / relative
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(path, destination)
+            for raw in json.loads(path.read_text()):
+                records.append((rjudge_case(raw, f"{relative.as_posix()}#{raw['id']}"), destination))
+    elif request.format == "who_when":
         paths = sorted(source.glob("*.json")) if source.is_dir() else [source]
         for path in paths:
             destination = directory / path.name

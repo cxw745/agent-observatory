@@ -4,6 +4,7 @@
 
 | 内容 | 固定版本 | 本项目使用方式 |
 | --- | --- | --- |
+| Opik | 2.4.5；源码`19f18d4494df0a80142466d25ff2e4388efa0ef7` | 在cxw-745自部署，复用观测、数据集与实验比较，官方SDK同步 |
 | AutoGen | `autogen-agentchat`与`autogen-ext` 0.7.5 | 运行Magentic-One多Agent任务 |
 | Who&When | 数据源码`1bcbbd96ba563400cededae6189833b8ea59dcae`；`ag2tracer` 0.1.1 | 使用作者包运行All-at-Once与Step-by-Step |
 | AgentRx | `7a18c79708e7671be15124460f4f7296107c2a55`及既有本地模型适配 | 运行静态约束、动态约束、检查和最终诊断 |

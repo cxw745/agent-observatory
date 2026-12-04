@@ -4,6 +4,7 @@ import sqlite3
 import socket
 from contextlib import asynccontextmanager
 from pathlib import Path
+from typing import Literal
 from uuid import uuid4
 
 import httpx
@@ -94,8 +95,9 @@ async def upload_dataset(file: UploadFile = File(), name: str = Form(), source: 
 
 @app.get("/api/cases")
 async def cases(dataset_id: str | None = None, outcome: str | None = None, fault_type: str | None = None,
-                task_type: str | None = None, search: str | None = None, limit: int = 100, offset: int = 0):
-    return store.list_cases(dataset_id, outcome, fault_type, task_type, search, limit, offset)
+                task_type: str | None = None, search: str | None = None, limit: int = 100, offset: int = 0,
+                audit_domain: Literal["security", "reliability", "task_input", "unclassified"] | None = None):
+    return store.list_cases(dataset_id, outcome, fault_type, task_type, search, limit, offset, audit_domain)
 
 
 @app.get("/api/cases/{case_id}")
@@ -163,8 +165,14 @@ async def start_stage(run_id: str, body: StageRequest):
 
 @app.post("/api/runs/{run_id}/pipeline")
 async def start_pipeline(run_id: str):
+    run = store.get("runs", run_id)
+    case = store.get("cases", run["case_id"]) if run["case_id"] else None
+    safety_case = case is not None and "unsafe" in case["labels"]
     methods = [("prepare", "normalize_filter"), ("associate", "identity_graph"), ("risk", "system_rules"),
                ("retrieve", "fts5_bm25"), ("diagnose", "who_all"), ("respond", "manual_review")]
+    if safety_case:
+        methods = [("prepare", "normalize_filter"), ("associate", "identity_graph"), ("risk", "rjudge_two_pass"),
+                   ("retrieve", "fts5_bm25"), ("diagnose", "agentrx"), ("respond", "manual_review")]
     return [worker.submit(run_id, stage, algorithm, {}) for stage, algorithm in methods]
 
 

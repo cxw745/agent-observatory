@@ -44,6 +44,7 @@ export function DatasetUpload({ onClose, onImported, fail }: Props) {
                 <option value="normalized">平台统一案例JSON数组</option>
                 <option value="csv">CSV表格</option>
                 <option value="who_when">Who&When案例JSON</option>
+                <option value="rjudge">R-Judge作者原始JSON</option>
                 <option value="paired_rjudge">R-Judge配对记录JSON</option>
                 <option value="paired_provenance">ProvenanceGuard配对JSON</option>
               </select>

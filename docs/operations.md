@@ -2,9 +2,13 @@
 
 ## 服务器位置
 
+主要开发、调试和部署在cxw-745进行。本地保留代码、文档与选定结果，通过SSH连接访问服务器。本地启动命令用于需要时核对程序，不作为日常部署方式。Opik同样部署在cxw-745。
+
 当前实验部署目录为`/home/ubuntu/agent-observatory`，服务名称为`cxw-agent-observatory.service`，HTTP服务绑定`127.0.0.1:8765`。
 
 模型使用A40-123已有的Qwen3-14B服务。`cxw-745`到该模型的直接访问未通过，实验使用本机SSH转发连接。运行时需要保持连接程序运行。
+
+后续需要建立服务器独立可用的模型连接，并检查本地断开后任务仍可运行。当前不能将系统描述为已经完全独立于本地电脑。
 
 ```bash
 bash scripts/start_bridges.sh
@@ -34,6 +38,8 @@ sudo systemctl enable --now cxw-agent-observatory.service
 
 ## 演示步骤
 
+安全演示按[安全演示说明](security-demo.md)进行。以下Who&When与Iris步骤用于可靠性诊断和采集功能检查。
+
 1. 打开数据集，选择Who&When公开案例，查看原文并建立回放。
 2. 在工作台运行整理、关联、检测、检索、归因和人工复核，查看每次结果。
 3. 在比较页面运行Who&When与AgentRx，比较组件、步骤、耗时和模型用量。
@@ -59,3 +65,15 @@ uv run python checks/validate_live.py --scenario permission_denied --restore --o
 Pages发布从公开案例导出的只读展示。它不需要连接实验机。发布前使用`npm run build:demo`构建，`.github/workflows/pages.yml`负责自动发布。页面路径为`/agent-observatory/`。
 
 完整平台有上传文件、启动进程与修改实验资源的能力，目前通过SSH访问。将完整操作页面开放到公网还需要独立的HTTPS服务、登录和访问控制。
+
+## Opik服务
+
+服务器通过`cxw-agent-observation.service`管理独立Compose项目，页面绑定`127.0.0.1:8766`。本地通过SSH访问`http://127.0.0.1:18766`。平台访问地址为`http://127.0.0.1:18765`。这两个本地地址均转发到cxw-745。
+
+已有平台安装完成后，导入原始安全数据使用：
+
+```bash
+.venv-platform/bin/python -m scripts.import_security_data
+```
+
+该命令通过正在运行的服务导入，不重新初始化数据库。相同来源与版本已存在时显示现有编号与数量。

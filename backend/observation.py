@@ -87,16 +87,14 @@ class ObservationPublisher:
         timestamps = [datetime.fromisoformat(value) for value in recorded_times]
         start_time = min(timestamps)
         end_time = max(timestamps)
-        history = [event.model_dump() for event in events if event.source == "agent"]
+        history = [event.model_dump() for event in events if event.source in {"agent", "tool"}]
         evidence_url = f"{settings.public_url}/#page=workspace&run={run_id}"
-        self.client.trace(
-            id=trace_id,
-            name=run["title"],
-            start_time=start_time,
-            end_time=end_time,
-            input={"task": run["task"], "recorded_agent_events": history},
-            output={"outcome": run["outcome"], "summary": run["summary"]},
-            metadata={
+        trace_data = {
+            "name": run["title"],
+            "end_time": end_time,
+            "input": {"task": run["task"], "recorded_execution_events": history},
+            "output": {"outcome": run["outcome"], "summary": run["summary"]},
+            "metadata": {
                 "source_run_id": run_id,
                 "mode": run["mode"],
                 "source_counts": source_counts,
@@ -105,8 +103,9 @@ class ObservationPublisher:
                 "duration_basis": "原始记录及后续分析的时间范围；单项耗时查看对应处理任务",
                 "history_timing": "原始事件没有时间时，仅按记录中的步骤顺序展示",
             },
-            tags=[run["mode"], run["outcome"]],
-        )
+            "tags": [run["mode"], run["outcome"]],
+        }
+        self.client.trace(id=trace_id, start_time=start_time, **trace_data)
         job_spans = self.publish_jobs(trace_id, jobs)
         execution_span = next((job_spans[job["id"]] for job in jobs
                                if job["stage"] == "execute" and job["id"] in job_spans), None)
@@ -115,6 +114,7 @@ class ObservationPublisher:
         experiment_count = self.publish_experiments(run, jobs, case) if case else 0
         if not self.client.flush(timeout=60):
             raise TimeoutError("Opik记录发送未在60秒内完成")
+        self.client.rest_client.traces.update_trace(id=trace_id, project_name=settings.opik_project, **trace_data)
         remote = self.client.get_trace_content(trace_id)
         if remote.metadata["source_run_id"] != run_id:
             raise ValueError("Opik读回的执行编号与原始记录不一致")
