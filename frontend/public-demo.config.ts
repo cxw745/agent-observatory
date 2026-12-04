@@ -5,7 +5,7 @@ export default defineConfig({
   testMatch: "public-demo.spec.ts",
   timeout: 30000,
   use: {
-    baseURL: "http://127.0.0.1:4173/agent-observatory/",
+    baseURL: process.env.PUBLIC_DEMO_URL ?? "http://127.0.0.1:4173/agent-observatory/",
     screenshot: "off",
     trace: "off",
     video: "off",

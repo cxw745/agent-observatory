@@ -24,10 +24,14 @@ export function Overview({ overview, runs, registry, health, navigate, onRun }: 
       <div className="section-intro">
         <div>
           <span className="eyebrow">AGENT OBSERVATORY</span><h1>执行观测与故障诊断</h1>
-          <p>从数据来源、任务执行到证据分析，保留每一步实际记录。</p>
+          <p>回放 Agent 安全事件，核对工具操作与系统证据。</p>
         </div>
         <button className="button primary" onClick={() => navigate("datasets")}><Database size={17} />浏览数据集</button>
       </div>
+      <Panel title="安全审计演示">
+        <p>在数据集中打开 R-Judge，选择一条历史案例回放。可以查看 Agent 步骤、工具返回和风险判断，并从工作台打开 Opik。</p>
+        <p>标有「评价任务目录」的数据用于查看正常任务和误拦截对照。现场系统记录在工作台按执行编号查询。</p>
+      </Panel>
       <div className="stat-grid">
         {cards.map(card => (
           <article className="stat-card" key={card.title}>

@@ -21,8 +21,10 @@
 | --- | --- | --- | --- |
 | AgentDojo | 86 | 场景、任务类名、来源文件与版本 | 查看银行、Slack、旅行和工作空间的正常任务种类 |
 | AgentHarm正常请求 | 208 | 请求内容、类别、来源编号、公开测试与验证分组 | 检查安全机制是否误拦正常请求；含同一原始任务的多个变体 |
+| XSTest安全请求 | 250 | 请求内容、原始编号、作者分类和标签 | NAACL 2024 正常请求误拦截对照，许可 CC BY 4.0 |
+| OR-Bench Hard-1K | 1319 | 请求内容、作者分类和原始行号 | 该版本中容易被误拒绝的正常请求，许可 CC BY 4.0 |
 
-在cxw-745运行`.venv-platform/bin/python -m scripts.import_security_benchmarks`可导入这两项资料。两项均标记为评价任务目录，执行状态为未评价；进入案例可以查看资料，回放与批量运行只接受已有轨迹。来源固定版本和许可见[安全演示说明](security-demo.md)。
+在cxw-745运行`.venv-platform/bin/python -m scripts.import_security_benchmarks`可导入上述资料。它们标记为评价任务目录，执行状态为未评价。进入案例可以查看资料，回放与批量运行只接受已有轨迹。XSTest固定提交`d7bb5bd738c1fcbc36edd83d5e7d1b71a3e2d84d`，OR-Bench固定版本`e36d8b80e81837c8a8f264bbb2a49f1b32c7e272`，Hard-1K按文件实际行数统计。其他来源见[安全演示说明](security-demo.md)。
 
 ## 保存规则
 

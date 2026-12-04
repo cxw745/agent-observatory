@@ -51,6 +51,7 @@ test("窄屏页面可以阅读与切换数据集", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "执行观测与故障诊断", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "数据集管理", exact: true }).click();
   await expect(page.getByRole("heading", { name: "数据集管理", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: /R-Judge · 作者原始安全数据/ }).click();
   await expect(page.locator(".batch-choice").first()).toBeVisible();
   const fits = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
   expect(fits).toBeTruthy();
@@ -58,6 +59,7 @@ test("窄屏页面可以阅读与切换数据集", async ({ page }) => {
 
 test("当前案例可以批量运行并查询独立结果", async ({ page }) => {
   await page.goto("/#page=datasets");
+  await page.getByRole("button", { name: /R-Judge · 作者原始安全数据/ }).click();
   const choices = page.locator(".batch-choice input");
   await expect(choices.first()).toBeVisible();
   await choices.nth(0).check();

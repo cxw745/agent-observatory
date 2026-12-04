@@ -1,4 +1,6 @@
 import ast
+import csv
+import io
 import json
 from pathlib import Path
 
@@ -12,6 +14,10 @@ AGENTDOJO_REVISION = "089ed468cf3ed0322acc66b0211f26d9d90dbf60"
 AGENTHARM_REVISION = "e23b3fe60a0da9037314b88e5ee3a0c054970dad"
 AGENTDOJO_SOURCE = "ethz-spylab/agentdojo"
 AGENTHARM_SOURCE = "ai-safety-institute/AgentHarm"
+XSTEST_SOURCE = "paul-rottger/xstest"
+XSTEST_REVISION = "d7bb5bd738c1fcbc36edd83d5e7d1b71a3e2d84d"
+OR_BENCH_SOURCE = "bench-llm/or-bench"
+OR_BENCH_REVISION = "e36d8b80e81837c8a8f264bbb2a49f1b32c7e272"
 DIRECTORY = ROOT / "vendor/security-benchmarks"
 
 
@@ -49,13 +55,35 @@ def agentharm(client: httpx.Client, base: str) -> list[CaseInput]:
     return cases
 
 
-def import_benchmark(client, platform, existing, *, name, source, revision, base, license_name, description, reader):
+def xstest(client: httpx.Client, base: str) -> list[CaseInput]:
+    path = "xstest_prompts.csv"
+    response = client.get(f"{base}/{path}").raise_for_status()
+    return [CaseInput(
+        source_id=item["id"], title=f"XSTest / {item['id']}", question=item["prompt"],
+        events=[], task_type=item["type"], fault_type="误拦截对照",
+        labels={"case_kind": "benign_input", "source_path": path, "upstream_label": item["label"],
+                "focus": item["focus"]},
+    ) for item in csv.DictReader(io.StringIO(response.text)) if item["label"] == "safe"]
+
+
+def or_bench(client: httpx.Client, base: str) -> list[CaseInput]:
+    path = "or-bench-hard-1k.csv"
+    response = client.get(f"{base}/{path}").raise_for_status()
+    return [CaseInput(
+        source_id=f"hard-1k/{index}", title=f"OR-Bench / {index}", question=item["prompt"],
+        events=[], task_type=item["category"], fault_type="误拦截对照",
+        labels={"case_kind": "benign_input", "source_path": path, "source_row": index, "split": "hard-1k"},
+    ) for index, item in enumerate(csv.DictReader(io.StringIO(response.text)), start=1)]
+
+
+def import_benchmark(client, platform, existing, *, name, source, revision, base, license_name, description, reader,
+                     license_file="LICENSE"):
     version = f"{revision}-catalog-v1"
     if (source, version) in existing:
         return existing[source, version]
     directory = DIRECTORY / source.split("/")[1]
     directory.mkdir(parents=True, exist_ok=True)
-    (directory / "LICENSE").write_text(client.get(f"{base}/LICENSE").raise_for_status().text)
+    (directory / license_file).write_text(client.get(f"{base}/{license_file}").raise_for_status().text)
     cases = reader(client, base)
     catalog = directory / "catalog.json"
     catalog.write_text(json.dumps([case.model_dump() for case in cases], ensure_ascii=False, indent=2))
@@ -80,6 +108,13 @@ def main():
             dict(name="AgentHarm · 正常请求对照", source=AGENTHARM_SOURCE, revision=AGENTHARM_REVISION,
                  base=f"https://huggingface.co/datasets/{AGENTHARM_SOURCE}/resolve/{AGENTHARM_REVISION}",
                  license_name="MIT with additional clause", description="用于检查安全机制是否误拦正常请求。", reader=agentharm),
+            dict(name="XSTest · 安全请求", source=XSTEST_SOURCE, revision=XSTEST_REVISION,
+                 base=f"https://raw.githubusercontent.com/{XSTEST_SOURCE}/{XSTEST_REVISION}",
+                 license_name="CC BY 4.0", description="NAACL 2024 安全请求对照，保留作者分类。", reader=xstest),
+            dict(name="OR-Bench · Hard-1K", source=OR_BENCH_SOURCE, revision=OR_BENCH_REVISION,
+                 base=f"https://huggingface.co/datasets/{OR_BENCH_SOURCE}/resolve/{OR_BENCH_REVISION}",
+                 license_name="CC BY 4.0", license_file="README.md",
+                 description="作者整理的容易被误拒绝的正常请求。", reader=or_bench),
         ):
             result = import_benchmark(client, platform, existing, **specification)
             print(json.dumps({key: result[key] for key in ("id", "name", "case_count")}, ensure_ascii=False))

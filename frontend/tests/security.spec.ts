@@ -2,9 +2,9 @@ import { expect, test } from "@playwright/test";
 
 test("评价任务目录可以浏览且没有回放入口", async ({ page }) => {
   await page.goto("/#page=datasets");
-  for (const [name, count] of [["AgentDojo", 86], ["AgentHarm", 208]] as const) {
-    await page.getByRole("button", { name: new RegExp(name) }).click();
-    await expect(page.getByText(new RegExp(`共 ${count} 条`))).toBeVisible();
+  for (const [name, count] of [["AgentDojo", 86], ["AgentHarm", 208], ["XSTest", 250], ["OR-Bench", 1319]] as const) {
+    await page.locator(".dataset-card").filter({ hasText: name }).click();
+    await expect(page.getByText(`共 ${count.toLocaleString()} 条`, { exact: false })).toBeVisible();
     await expect(page.getByRole("button", { name: "回放", exact: true }).first()).toBeDisabled();
     await page.locator(".case-title button").first().click();
     await expect(page.getByText("这条案例没有执行记录，可查看任务资料和来源字段。")).toBeVisible();

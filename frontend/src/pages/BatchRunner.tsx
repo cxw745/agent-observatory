@@ -82,6 +82,7 @@ export function BatchRunner({ cases, registry, onRun, fail }: Props) {
         <span>已选择 {selected.length} 条</span>
       </div>
       <div className="batch-cases">
+        {available.length === 0 && <p className="muted">本页没有可批量运行的轨迹。可以选择 R-Judge 等带有执行记录的数据集。</p>}
         {available.map(item => (
           <label key={item.id} className="batch-choice">
             <input

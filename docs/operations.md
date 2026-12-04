@@ -64,6 +64,12 @@ uv run python checks/validate_live.py --scenario permission_denied --restore --o
 
 Pages发布从公开案例导出的只读展示。它不需要连接实验机。发布前使用`npm run build:demo`构建，`.github/workflows/pages.yml`负责自动发布。页面路径为`/agent-observatory/`。
 
+只查看工作台和Opik时，可以单独建立页面转发，不需要启动模型连接：
+
+```bash
+ssh -N -L 127.0.0.1:18765:127.0.0.1:8765 -L 127.0.0.1:18766:127.0.0.1:8766 cxw-745
+```
+
 完整平台有上传文件、启动进程与修改实验资源的能力，目前通过SSH访问。将完整操作页面开放到公网还需要独立的HTTPS服务、登录和访问控制。
 
 ## Opik服务
