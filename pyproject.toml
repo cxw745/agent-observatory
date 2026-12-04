@@ -10,6 +10,8 @@ dependencies = [
   "python-multipart>=0.0.20",
   "httpx>=0.28,<1",
   "openai>=1.68,<3",
+  "opik==2.4.5",
+  "uuid6==2025.0.1",
   "autogen-agentchat>=0.7,<0.8",
   "autogen-ext[openai]>=0.7,<0.8",
   "pandas>=2.2,<4",

@@ -1,0 +1,42 @@
+services:
+  mysql:
+    mem_limit: 1g
+  redis:
+    mem_limit: 256m
+  clickhouse-init:
+    image: alpine:3.22.2
+  clickhouse:
+    mem_limit: 3g
+  zookeeper:
+    mem_limit: 768m
+  minio:
+    mem_limit: 512m
+  backend:
+    mem_limit: 2g
+    ports: !reset []
+    tmpfs: !override
+      - /app/runtime
+    environment:
+      TMPDIR: /app/runtime
+      JAVA_OPTS: -Djava.io.tmpdir=/app/runtime -Dliquibase.propertySubstitutionEnabled=true -XX:+UseG1GC -XX:MaxRAMPercentage=70.0
+      OPIK_USAGE_REPORT_ENABLED: "false"
+      TOGGLE_WELCOME_WIZARD_ENABLED: "false"
+      TOGGLE_OPIK_AI_ENABLED: "false"
+      TOGGLE_OLLIE_ENABLED: "false"
+  python-backend:
+    mem_limit: 1g
+    tmpfs: !override
+      - /app/runtime
+    environment:
+      TMPDIR: /app/runtime
+      PYTHON_CODE_EXECUTOR_STRATEGY: process
+      OPTSTUDIO_MAX_CONCURRENT_JOBS: 1
+  demo-data-generator:
+    profiles: !override
+      - upstream-demo
+    environment:
+      CREATE_DEMO_DATA: "false"
+  frontend:
+    mem_limit: 256m
+    ports: !override
+      - 127.0.0.1:8766:5173

@@ -5,6 +5,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
 
+from uuid6 import uuid7
+
 from backend.schemas import Event
 
 
@@ -88,6 +90,11 @@ class Store:
                     algorithm TEXT NOT NULL, params TEXT NOT NULL, job_ids TEXT NOT NULL,
                     created_at TEXT NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS observation_links (
+                    destination TEXT NOT NULL, kind TEXT NOT NULL, source_id TEXT NOT NULL,
+                    remote_id TEXT NOT NULL, metadata TEXT NOT NULL,
+                    PRIMARY KEY(destination, kind, source_id)
+                );
             """)
             db.execute("UPDATE jobs SET state='interrupted', error='服务重新启动，原执行已中断' WHERE state='running'")
             db.execute("UPDATE runs SET state='interrupted' WHERE state='running'")
@@ -99,6 +106,25 @@ class Store:
         if row is None:
             raise KeyError(f"记录不存在：{record_id}")
         return self.decode(dict(row))
+
+    def observation_link(self, destination: str, kind: str, source_id: str) -> dict:
+        with self.connect() as db:
+            db.execute("INSERT OR IGNORE INTO observation_links VALUES (?,?,?,?,?)",
+                       (destination, kind, source_id, str(uuid7()), "{}"))
+            row = db.execute("SELECT * FROM observation_links WHERE destination=? AND kind=? AND source_id=?",
+                             (destination, kind, source_id)).fetchone()
+        return self.decode(dict(row))
+
+    def update_observation_link(self, destination: str, kind: str, source_id: str, metadata: dict):
+        with self.connect() as db:
+            db.execute("UPDATE observation_links SET metadata=? WHERE destination=? AND kind=? AND source_id=?",
+                       (encode(metadata), destination, kind, source_id))
+
+    def queue_observation(self, run_id: str):
+        with self.connect() as db:
+            pending = db.execute("SELECT 1 FROM jobs WHERE run_id=? AND state='queued'", (run_id,)).fetchone()
+        if pending is None:
+            return self.create_job(run_id, "observe", "opik_publish", {}, [])
 
     @staticmethod
     def decode(record: dict) -> dict:
@@ -176,12 +202,19 @@ class Store:
             rows = db.execute("SELECT data FROM events WHERE run_id=? ORDER BY seq", (run_id,)).fetchall()
         return [Event.model_validate_json(row[0]) for row in rows]
 
-    def search(self, run_id: str, query: str, limit=20):
+    def search(self, run_id: str, query: str, limit=20, event_ids: list[str] | None = None):
+        if event_ids == []:
+            return []
+        condition = ""
+        values = [query, run_id]
+        if event_ids is not None:
+            condition = " AND event_id IN (" + ",".join("?" for _ in event_ids) + ")"
+            values.extend(event_ids)
         with self.connect() as db:
             rows = db.execute("""
                 SELECT event_id, bm25(event_search) AS score, snippet(event_search,2,'','', ' … ',35) AS snippet
-                FROM event_search WHERE event_search MATCH ? AND run_id=? ORDER BY score LIMIT ?
-            """, (query, run_id, limit)).fetchall()
+                FROM event_search WHERE event_search MATCH ? AND run_id=?
+            """ + condition + " ORDER BY score LIMIT ?", [*values, limit]).fetchall()
         return [dict(row) for row in rows]
 
     def create_job(self, run_id: str, stage: str, algorithm: str, params: dict, event_ids: list[str]) -> dict:

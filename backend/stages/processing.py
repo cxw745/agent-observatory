@@ -91,8 +91,7 @@ async def system_rules(context: Context, params: dict) -> dict:
           parameters={"query": "error OR failed OR EACCES", "limit": 20}, parameter_model=RetrievalParameters)
 async def retrieve(context: Context, params: dict) -> dict:
     query = params["query"]
-    results = context.store.search(context.run["id"], query, params.get("limit", 20))
-    allowed = {event.event_id for event in context.events}
-    results = [item for item in results if item["event_id"] in allowed]
+    results = context.store.search(context.run["id"], query, params["limit"],
+                                   event_ids=[event.event_id for event in context.events])
     return {"query": query, "result_count": len(results), "results": results,
             "event_ids": [item["event_id"] for item in results], "score_order": "lower_is_better"}

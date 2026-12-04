@@ -1,0 +1,269 @@
+import json
+from collections import Counter, defaultdict, deque
+from datetime import datetime
+
+from opik import Opik
+from opik.url_helpers import get_project_url_by_id, get_project_url_by_trace_id
+
+from backend.config import settings
+from backend.store import Store, encode, now
+
+
+def create_client() -> Opik:
+    if not settings.opik_url:
+        raise ValueError("尚未配置Opik服务地址")
+    return Opik(host=settings.opik_url, project_name=settings.opik_project, workspace="default", batching=False)
+
+
+def publish_run(store: Store, run_id: str) -> dict:
+    publisher = ObservationPublisher(store)
+    try:
+        return publisher.publish_run(run_id)
+    finally:
+        publisher.client.end(timeout=60)
+
+
+class ObservationPublisher:
+    def __init__(self, store: Store):
+        self.store = store
+        self.client = create_client()
+        self.destination = f"{settings.opik_url}|{settings.opik_project}"
+
+    def link(self, kind: str, source_id: str) -> dict:
+        return self.store.observation_link(self.destination, kind, source_id)
+
+    def update_link(self, kind: str, source_id: str, metadata: dict):
+        self.store.update_observation_link(self.destination, kind, source_id, metadata)
+
+    def publish_case(self, case_id: str) -> dict:
+        case = self.store.get("cases", case_id)
+        source = self.store.get("datasets", case["dataset_id"])
+        dataset = self.client.get_or_create_dataset(
+            name=f"{source['name']} @ {source['version']}",
+            description=f"来源：{source['source']}；原始案例与平台编号分别保存。",
+            project_name=settings.opik_project,
+        )
+        link = self.link("case", case_id)
+        item = {
+            "id": link["remote_id"],
+            "input": {"task": case["question"], "events": [event for event in case["events"]
+                                                              if event["source"] in {"agent", "tool"}]},
+            "expected": case["labels"],
+            "metadata": {
+                "source_case_id": case_id,
+                "original_case_id": case["source_id"],
+                "source": source["source"],
+                "source_version": source["version"],
+                "task_type": case["task_type"],
+                "fault_type": case["fault_type"],
+                "outcome": case["outcome"],
+                "updated_at": case["updated_at"],
+                "source_event_counts": dict(Counter(event["source"] for event in case["events"])),
+            },
+        }
+        if not link["metadata"]:
+            dataset.insert([item], num_threads=1)
+        elif link["metadata"]["revision"] != case["updated_at"]:
+            dataset.update([item])
+        result = {
+            "dataset_id": dataset.id,
+            "dataset_name": dataset.name,
+            "item_id": link["remote_id"],
+            "revision": case["updated_at"],
+        }
+        self.update_link("case", case_id, result)
+        return result
+
+    def publish_run(self, run_id: str) -> dict:
+        run = self.store.get("runs", run_id)
+        events = self.store.events(run_id)
+        jobs = [job for job in self.store.jobs(run_id) if job["stage"] != "observe"]
+        case = self.publish_case(run["case_id"]) if run["case_id"] else None
+        trace_id = self.link("run", run_id)["remote_id"]
+        source_counts = dict(Counter(event.source for event in events))
+        recorded_times = [run["created_at"], run["updated_at"]]
+        recorded_times.extend(event.timestamp for event in events if event.timestamp)
+        recorded_times.extend(job["finished_at"] for job in jobs if job["finished_at"])
+        timestamps = [datetime.fromisoformat(value) for value in recorded_times]
+        start_time = min(timestamps)
+        end_time = max(timestamps)
+        history = [event.model_dump() for event in events if event.source == "agent"]
+        evidence_url = f"{settings.public_url}/#page=workspace&run={run_id}"
+        self.client.trace(
+            id=trace_id,
+            name=run["title"],
+            start_time=start_time,
+            end_time=end_time,
+            input={"task": run["task"], "recorded_agent_events": history},
+            output={"outcome": run["outcome"], "summary": run["summary"]},
+            metadata={
+                "source_run_id": run_id,
+                "mode": run["mode"],
+                "source_counts": source_counts,
+                "evidence_url": evidence_url,
+                "imported_at": now(),
+                "duration_basis": "原始记录及后续分析的时间范围；单项耗时查看对应处理任务",
+                "history_timing": "原始事件没有时间时，仅按记录中的步骤顺序展示",
+            },
+            tags=[run["mode"], run["outcome"]],
+        )
+        job_spans = self.publish_jobs(trace_id, jobs)
+        execution_span = next((job_spans[job["id"]] for job in jobs
+                               if job["stage"] == "execute" and job["id"] in job_spans), None)
+        tool_count = self.publish_tools(trace_id, events, execution_span)
+        model_count = self.publish_models(trace_id, events, job_spans)
+        experiment_count = self.publish_experiments(run, jobs, case) if case else 0
+        if not self.client.flush(timeout=60):
+            raise TimeoutError("Opik记录发送未在60秒内完成")
+        remote = self.client.get_trace_content(trace_id)
+        if remote.metadata["source_run_id"] != run_id:
+            raise ValueError("Opik读回的执行编号与原始记录不一致")
+        workspace = self.client.rest_client.check.get_workspace_name().workspace_name
+        result = {
+            "trace_id": trace_id,
+            "project_url": get_project_url_by_id(settings.opik_public_url, remote.project_id, workspace),
+            "trace_url": get_project_url_by_trace_id(trace_id, settings.opik_public_url.rstrip("/") + "/api/"),
+            "evidence_url": evidence_url,
+            "source_counts": source_counts,
+            "job_spans": len(job_spans),
+            "tool_spans": tool_count,
+            "model_spans": model_count,
+            "experiments": experiment_count,
+            "case": case,
+            "verified_at": now(),
+        }
+        self.update_link("run", run_id, result)
+        return result
+
+    def publish_jobs(self, trace_id: str, jobs: list[dict]) -> dict[str, str]:
+        identifiers = {}
+        for job in jobs:
+            if job["state"] not in {"succeeded", "failed"}:
+                continue
+            identifier = self.link("job", job["id"])["remote_id"]
+            identifiers[job["id"]] = identifier
+            self.client.span(
+                id=identifier,
+                trace_id=trace_id,
+                name=f"{job['stage']} / {job['algorithm']}",
+                start_time=datetime.fromisoformat(job["started_at"]),
+                end_time=datetime.fromisoformat(job["finished_at"]),
+                input={"params": job["params"], "event_ids": job["input_event_ids"]},
+                output={
+                    "result": {key: value for key, value in (job["output"] or {}).items()
+                               if isinstance(value, (str, int, float, bool)) or value is None
+                               or key in {"evaluation", "evidence_ids", "agentsight_event_counts"}},
+                    "error": job["error"],
+                    "full_result_url": f"{settings.public_url}/api/jobs/{job['id']}",
+                },
+                metadata={"source_job_id": job["id"], "state": job["state"], "elapsed_seconds": job["elapsed_seconds"]},
+                error_info={"message": job["error"]} if job["error"] else None,
+            )
+        return identifiers
+
+    def publish_tools(self, trace_id: str, events: list, execution_span: str | None) -> int:
+        calls = {event.call_id: event for event in events if event.source == "tool" and event.kind == "tool_call"}
+        results = {event.call_id: event for event in events if event.source == "tool" and event.kind == "tool_result"}
+        os_events = defaultdict(list)
+        for event in events:
+            if event.source == "os":
+                os_events[event.call_id].append(event)
+        for call_id, call in calls.items():
+            result = results.get(call_id)
+            related = os_events[call_id]
+            errors = [event for event in related if event.payload.get("errno")]
+            self.client.span(
+                id=self.link("tool", call_id)["remote_id"],
+                trace_id=trace_id,
+                parent_span_id=execution_span,
+                name=call.actor,
+                type="tool",
+                start_time=datetime.fromisoformat(call.timestamp),
+                end_time=datetime.fromisoformat(result.timestamp) if result else None,
+                input={"arguments": json.loads(call.content)},
+                output=result.payload if result else None,
+                metadata={
+                    "call_id": call_id,
+                    "step": call.step,
+                    "os_event_count": len(related),
+                    "os_error_count": len(errors),
+                    "error_event_ids": [event.event_id for event in errors],
+                    "raw_ref": result.raw_ref if result else call.raw_ref,
+                },
+                error_info={"message": result.payload["stderr"]} if result and result.payload["return_code"] != 0 else None,
+            )
+        return len(calls)
+
+    def publish_models(self, trace_id: str, events: list, job_spans: dict) -> int:
+        requests = defaultdict(deque)
+        count = 0
+        for event in events:
+            if event.source != "model":
+                continue
+            job_id = event.payload["job_id"]
+            request_key = event.call_id or job_id
+            if event.kind == "model_request":
+                requests[request_key].append(event)
+            elif event.kind == "model_response":
+                request = requests[request_key].popleft()
+                body = request.payload["request"]
+                response = event.payload["response"]
+                self.client.span(
+                    id=self.link("model", request.event_id)["remote_id"],
+                    trace_id=trace_id,
+                    parent_span_id=job_spans.get(job_id),
+                    name=f"model / {request.actor}",
+                    type="llm",
+                    start_time=datetime.fromisoformat(request.timestamp),
+                    end_time=datetime.fromisoformat(event.timestamp),
+                    input={"messages": body["messages"]},
+                    output=response,
+                    model=body["model"],
+                    usage=response.get("usage"),
+                    metadata={"source_event_id": request.event_id, "purpose": request.payload["purpose"],
+                              "source_job_id": job_id, "pairing_basis": "call_id" if event.call_id else "record_order"},
+                )
+                count += 1
+        return count
+
+    def publish_experiments(self, run: dict, jobs: list[dict], case: dict) -> int:
+        count = 0
+        for job in jobs:
+            if job["state"] != "succeeded" or job["stage"] not in {"diagnose", "risk"}:
+                continue
+            published = self.link("experiment_result", job["id"])
+            if published["metadata"]:
+                count += 1
+                continue
+            evaluation = job["output"].get("evaluation", {})
+            scores = [{"name": key, "value": float(evaluation[key]), "source": "sdk"}
+                      for key in ["step_correct", "component_correct", "step_within_one", "correct"]
+                      if key in evaluation]
+            source_key = encode({"dataset": case["dataset_id"], "algorithm": job["algorithm"],
+                                 "algorithm_version": job["output"].get("source", "未记录"),
+                                 "input_scope": job["output"].get("input_scope", "原始事件"),
+                                 "model": run["config"].get("model", settings.model_name), "params": job["params"]})
+            experiment_id = self.link("experiment", source_key)["remote_id"]
+            item = {
+                "dataset_item_id": case["item_id"],
+                "trace": {
+                    "id": published["remote_id"],
+                    "name": job["algorithm"],
+                    "start_time": job["started_at"],
+                    "end_time": job["finished_at"],
+                    "input": {"task": run["task"]},
+                    "output": job["output"],
+                    "metadata": {"source_job_id": job["id"], "source_run_id": run["id"], "algorithm": job["algorithm"]},
+                },
+                "feedback_scores": scores,
+            }
+            self.client.rest_client.experiments.experiment_items_bulk(
+                experiment_id=experiment_id,
+                experiment_name=f"{job['algorithm']} / {settings.model_name}",
+                dataset_name=case["dataset_name"],
+                project_name=settings.opik_project,
+                items=[item],
+            )
+            self.update_link("experiment_result", job["id"], {"experiment_id": experiment_id, "published_at": now()})
+            count += 1
+        return count

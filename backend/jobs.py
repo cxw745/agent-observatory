@@ -5,6 +5,7 @@ import traceback
 
 from backend.config import settings
 from backend.execution.capture import run_live
+from backend.observation import publish_run
 from backend.stages import models, processing, response
 from backend.stages.registry import Context, algorithms
 from backend.store import Store
@@ -34,12 +35,16 @@ class JobWorker:
                               f"{settings.gateway_base_url}/api/model/{job['run_id']}/{job['id']}/v1")
             (directory / "job_input.json").write_text(json.dumps({"stage": job["stage"], "algorithm": job["algorithm"],
                                                                   "params": job["params"], "event_ids": job["input_event_ids"]}, ensure_ascii=False, indent=2))
-            if job["stage"] == "execute":
+            if job["stage"] == "observe":
+                output = await asyncio.to_thread(publish_run, self.store, job["run_id"])
+            elif job["stage"] == "execute":
                 output = await run_live(context, job["params"])
             else:
                 output = await algorithms[job["algorithm"]].execute(context, job["params"])
             (directory / "job_output.json").write_text(json.dumps(output, ensure_ascii=False, indent=2))
             self.store.finish_job(job["id"], output, None, time.monotonic() - started)
+            if settings.opik_url and job["stage"] != "observe":
+                self.store.queue_observation(job["run_id"])
         except Exception:
             error = traceback.format_exc()
             (directory / "error.txt").write_text(error)

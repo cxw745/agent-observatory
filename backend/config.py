@@ -17,6 +17,10 @@ class Settings(BaseSettings):
     agent_max_turns: int = 8
     agentsight_binary: str = ""
     gateway_base_url: str = "http://127.0.0.1:8765"
+    opik_url: str = ""
+    opik_project: str = "agent-observatory"
+    opik_public_url: str = "http://127.0.0.1:18766"
+    public_url: str = "http://127.0.0.1:18765"
 
 
 settings = Settings()

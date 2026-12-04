@@ -1,0 +1,17 @@
+[Unit]
+Description=Opik observation services for Agent Observatory
+Requires=docker.service
+After=docker.service network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+User=ubuntu
+WorkingDirectory=/home/ubuntu/agent-observatory
+Environment=TMPDIR=/home/ubuntu/agent-observatory/.work/runtime
+ExecStart=/bin/bash scripts/manage_opik.sh up --detach --no-build --pull never
+ExecStop=/bin/bash scripts/manage_opik.sh stop
+TimeoutStartSec=600
+
+[Install]
+WantedBy=multi-user.target

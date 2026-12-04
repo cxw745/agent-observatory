@@ -117,6 +117,21 @@ export function Workspace({ runs, datasets, registry, selected, setSelected, tic
     }
   }
 
+  async function publishObservation() {
+    setBusy(true);
+    try {
+      await post(`/runs/${selected}/observation`, {});
+      await load();
+      refresh();
+    } catch (error) {
+      fail((error as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const observation = run?.jobs.find((job: RecordData) => job.stage === "observe" && job.state === "succeeded");
+
   return (
     <>
       <div className="section-intro">
@@ -155,6 +170,10 @@ export function Workspace({ runs, datasets, registry, selected, setSelected, tic
             title={run.title} subtitle={run.task}
             actions={(
               <div className="button-group">
+                <button className="button compact" onClick={publishObservation} disabled={busy}>写入Opik</button>
+                {observation && (
+                  <a className="button compact" href={observation.output.project_url} target="_blank" rel="noreferrer">打开Opik项目</a>
+                )}
                 <a className="button compact" href={`/api/runs/${selected}/report`}><FileDown size={15} />报告</a>
                 <a className="button compact" href={`/api/runs/${selected}/export`}><Download size={15} />原始记录</a>
                 {run.mode === "live" && (
@@ -250,7 +269,7 @@ export function Workspace({ runs, datasets, registry, selected, setSelected, tic
               {run.jobs.length === 0 && <Empty>选择一个环节运行，即可查看结果。</Empty>}
               {run.jobs.map((job: RecordData) => (
                 <div key={job.id}>
-                  <JobResult job={job} stageName={registry.stages[job.stage] ?? "Agent实际执行"} />
+                  <JobResult job={job} stageName={job.stage === "observe" ? "Opik观测同步" : registry.stages[job.stage] ?? "Agent实际执行"} />
                   {job.stage === "associate" && job.state === "succeeded" && <RelationshipGraph graph={job.output.graph} />}
                 </div>
               ))}

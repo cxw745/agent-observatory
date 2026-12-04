@@ -57,7 +57,9 @@ async def conflicting_record(request: Request, error: sqlite3.IntegrityError):
 async def health():
     return {"status": "ok", "host": socket.gethostname(), "model": settings.model_name, "database": str(store.database),
             "collector": "agentsight+strace" if settings.agentsight_binary else "strace",
-            "algorithms": len(algorithms)}
+            "algorithms": len(algorithms),
+            "observation": {"enabled": bool(settings.opik_url), "url": settings.opik_public_url,
+                            "project": settings.opik_project}}
 
 
 @app.get("/api/overview")
@@ -171,6 +173,18 @@ async def jobs():
     return store.jobs()
 
 
+@app.post("/api/runs/{run_id}/observation")
+async def publish_observation(run_id: str):
+    store.get("runs", run_id)
+    if not settings.opik_url:
+        raise ValueError("尚未配置Opik服务地址")
+    pending = [job for job in store.jobs(run_id)
+               if job["stage"] == "observe" and job["state"] in {"queued", "running"}]
+    if pending:
+        return pending[0]
+    return store.create_job(run_id, "observe", "opik_publish", {}, [])
+
+
 @app.get("/api/jobs/{job_id}")
 async def get_job(job_id: str):
     return store.get("jobs", job_id)
@@ -282,14 +296,15 @@ async def model_gateway(run_id: str, job_id: str, request: Request):
     body = {**incoming, "chat_template_kwargs": {"enable_thinking": False}, "stream": False}
     body.setdefault("max_tokens", settings.model_max_tokens)
     purpose = "execution" if job["stage"] == "execute" else "analysis"
-    store.add_event(run_id, Event(source="model", kind="model_request", actor=settings.model_name,
+    call_id = uuid4().hex
+    store.add_event(run_id, Event(source="model", kind="model_request", actor=settings.model_name, call_id=call_id,
                                  content=json.dumps(body["messages"], ensure_ascii=False), timestamp=now(),
                                  payload={"request": body, "job_id": job_id, "purpose": purpose}))
     async with httpx.AsyncClient(timeout=None, trust_env=False) as client:
         upstream = await client.post(f"{settings.model_base_url}/chat/completions", json=body,
                                      headers={"Authorization": f"Bearer {settings.model_api_key}"})
     result = upstream.json()
-    store.add_event(run_id, Event(source="model", kind="model_response", actor=settings.model_name,
+    store.add_event(run_id, Event(source="model", kind="model_response", actor=settings.model_name, call_id=call_id,
                                  content=json.dumps(result, ensure_ascii=False), timestamp=now(),
                                  payload={"response": result, "job_id": job_id, "http_status": upstream.status_code, "purpose": purpose}))
     return JSONResponse(status_code=upstream.status_code, content=result)

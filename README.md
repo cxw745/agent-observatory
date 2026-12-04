@@ -55,11 +55,24 @@ uv run python -m uvicorn backend.main:app --host 127.0.0.1 --port 8765
 | [需求与实现说明](需求与实现说明.md) | 产品范围、输入输出、验收条件 |
 | [研究与产品实施方案](研究与产品实施方案.md) | 当前程序结构、算法接口与运行方式 |
 | [原图与系统架构](docs/architecture.md) | 原架构图的对应关系、采用的技术及能力范围 |
+| [现成平台复用](docs/platform-reuse.md) | Opik复用范围、接口分工和不调用模型的验证安排 |
 | [部署与演示](docs/operations.md) | 服务器部署、模型连接、演示与验证命令 |
 | [算法接入](docs/algorithms.md) | 六个环节怎样接入和替换算法 |
 | [数据管理](docs/data.md) | 数据格式、来源、标签和采集记录 |
 | [开源组件](docs/sources.md) | 来源、固定版本、使用方式和许可证 |
 | [架构资料核查](架构资料核查.md) | 白皮书与公开架构资料 |
+
+## Opik接入
+
+Opik与现有任务服务分别运行。使用固定版本2.4.5，数据集和实验结果通过官方Python SDK写入。任务完成后自动建立观测同步任务，也可以在工作台点击“写入Opik”。同步成功后可打开Opik项目，并通过执行编号回到原始证据。
+
+```bash
+bash scripts/prepare_opik_source.sh
+bash scripts/manage_opik.sh pull
+bash scripts/manage_opik.sh up --detach --no-build --pull never
+```
+
+上述命令需要Linux容器运行工具。部署配置将Opik页面绑定在`127.0.0.1:8766`，不生成示例数据。启用后在任务服务配置`OBS_OPIK_URL=http://127.0.0.1:8766/api`。配置及验证范围见[现成平台复用说明](docs/platform-reuse.md)。
 
 ## 代码索引
 

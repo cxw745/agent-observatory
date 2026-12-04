@@ -1,5 +1,6 @@
 import json
 from pathlib import Path
+from uuid import UUID
 
 import pytest
 from pydantic import ValidationError
@@ -121,3 +122,44 @@ def test_invalid_parameters_do_not_create_jobs(library):
     with pytest.raises(ValidationError):
         worker.submit(run["id"], "diagnose", "who_all", {"unexpected_parameter": True})
     assert store.jobs(run["id"]) == []
+
+
+def test_retrieval_applies_event_scope_before_result_limit(library):
+    store, dataset = library
+    cases = store.list_cases(dataset_id=dataset["id"], limit=100)["items"]
+    case = next(item for item in cases if item["source_id"] == "24")
+    run = replay_case(store, case["id"])
+    full = store.search(run["id"], "Orchestrator", limit=100)
+    assert len(full) > 1
+    selected_id = full[-1]["event_id"]
+    selected = store.search(run["id"], "Orchestrator", limit=1, event_ids=[selected_id])
+    assert [item["event_id"] for item in selected] == [selected_id]
+    assert store.search(run["id"], "Orchestrator", event_ids=[]) == []
+
+
+def test_observation_links_preserve_identity_and_separate_destinations(library):
+    store, dataset = library
+    case = store.list_cases(dataset_id=dataset["id"], limit=1)["items"][0]
+    first = store.observation_link("local-project", "case", case["id"])
+    assert UUID(first["remote_id"]).version == 7
+    store.update_observation_link("local-project", "case", case["id"], {"revision": case["updated_at"]})
+    repeated = store.observation_link("local-project", "case", case["id"])
+    assert repeated["remote_id"] == first["remote_id"]
+    assert repeated["metadata"] == {"revision": case["updated_at"]}
+    other = store.observation_link("other-project", "case", case["id"])
+    assert other["remote_id"] != first["remote_id"]
+
+
+@pytest.mark.asyncio
+async def test_pipeline_queues_one_observation_after_pending_work(library):
+    store, dataset = library
+    case_id = store.list_cases(dataset_id=dataset["id"], limit=1)["items"][0]["id"]
+    run = replay_case(store, case_id)
+    worker = JobWorker(store)
+    worker.submit(run["id"], "prepare", "normalize_filter", {})
+    assert store.queue_observation(run["id"]) is None
+    await worker.execute(store.next_job())
+    published = store.queue_observation(run["id"])
+    assert published["stage"] == "observe"
+    assert store.queue_observation(run["id"]) is None
+    assert len([job for job in store.jobs(run["id"]) if job["stage"] == "observe"]) == 1
