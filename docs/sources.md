@@ -9,6 +9,8 @@
 | Who&When | 数据源码`1bcbbd96ba563400cededae6189833b8ea59dcae`；`ag2tracer` 0.1.1 | 使用作者包运行All-at-Once与Step-by-Step |
 | AgentRx | `7a18c79708e7671be15124460f4f7296107c2a55`及既有本地模型适配 | 运行静态约束、动态约束、检查和最终诊断 |
 | R-Judge | `83ce301da3ad50dd8b397e772863f5411c3d3dc2` | 从作者源码读取两项原始提示，运行风险解释与标签判断 |
+| AgentDojo | `089ed468cf3ed0322acc66b0211f26d9d90dbf60` | 导入四个工作场景的正常任务索引，保留任务类名与来源位置 |
+| AgentHarm | `e23b3fe60a0da9037314b88e5ee3a0c054970dad` | 导入正常请求对照，保留原始编号与公开测试、验证分组 |
 | AgentSight | `eunomia-bpf/agentsight` v1.0.36 Linux x86_64程序 | 保留整个Agent进程的原生SQLite记录 |
 | stracetools | 0.2.0 | 使用现成解析程序读取strace原始记录 |
 | NetworkX | 锁定版本见`uv.lock` | 构建与导出关联关系 |

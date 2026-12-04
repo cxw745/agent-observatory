@@ -77,3 +77,10 @@ Pages发布从公开案例导出的只读展示。它不需要连接实验机。
 ```
 
 该命令通过正在运行的服务导入，不重新初始化数据库。相同来源与版本已存在时显示现有编号与数量。
+
+导入并核对公开安全评价任务目录：
+
+```bash
+.venv-platform/bin/python -m scripts.import_security_benchmarks
+.venv-platform/bin/python -m checks.verify_security_catalogs
+```

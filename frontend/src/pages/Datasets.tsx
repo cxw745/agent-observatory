@@ -111,10 +111,10 @@ export function Datasets({ datasets, registry, onRun, refresh, fail }: Props) {
             <span className="dataset-icon"><Database size={22} /></span>
             <span className="dataset-format">{item.format}</span>
             <h3>{item.name}</h3>
-            <p>{item.source}</p>
+            <p>{item.metadata.description ?? item.source}</p>
             <footer>
               <strong>{item.case_count.toLocaleString()} <small>条案例</small></strong>
-              <span>{item.version}</span>
+              <span>{item.metadata.record_kind === "benchmark_catalog" ? "评价任务目录" : item.version}</span>
             </footer>
           </button>
         ))}
@@ -206,6 +206,7 @@ export function Datasets({ datasets, registry, onRun, refresh, fail }: Props) {
                 <JsonView value={{ source_id: selected.source_id, raw_path: selected.raw_path, updated_at: selected.updated_at }} />
               </details>
               <h3>原始事件 · {selected.events.length} 条</h3>
+              {selected.events.length === 0 && <p className="muted">这条案例没有执行记录，可查看任务资料和来源字段。</p>}
               {selected.events.slice(0, 50).map((event: RecordData) => <EventRow key={event.event_id} event={event} />)}
               {selected.events.length > 50 && <p className="muted">此处展示前50条。回放任务中可以分页查看全部记录。</p>}
             </div>

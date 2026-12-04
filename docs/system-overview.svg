@@ -41,11 +41,11 @@
   <path d="M356 275 H408" class="line"/>
 
   <rect x="48" y="383" width="308" height="169" rx="12" class="open"/>
-  <text x="68" y="413" class="section">公开数据与案例回放</text>
-  <text x="68" y="445" class="body">R-Judge：安全轨迹与标签</text>
-  <text x="68" y="474" class="body">Who&amp;When、Iris分别分类</text>
-  <text x="68" y="505" class="small">保留来源、版本、原始编号</text>
-  <text x="68" y="531" class="small">公开轨迹缺失的OS记录保持为空</text>
+  <text x="68" y="413" class="section">公开安全数据</text>
+  <text x="68" y="445" class="body">R-Judge：轨迹回放与风险标签</text>
+  <text x="68" y="474" class="body">AgentDojo：正常任务目录</text>
+  <text x="68" y="505" class="body">AgentHarm：正常请求对照</text>
+  <text x="68" y="531" class="small">分别注明是否具备执行与OS证据</text>
 
   <rect x="408" y="383" width="218" height="169" rx="12" class="own"/>
   <text x="426" y="413" class="section">应用记录</text>

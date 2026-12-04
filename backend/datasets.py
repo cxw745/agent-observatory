@@ -137,12 +137,22 @@ def import_dataset(store: Store, request: DatasetImport) -> dict:
     return store.get("datasets", dataset_id)
 
 
-def replay_case(store: Store, case_id: str) -> dict:
+def read_replay_source(store: Store, case_id: str) -> tuple[dict, dict]:
     case = store.get("cases", case_id)
     dataset = store.get("datasets", case["dataset_id"])
+    if dataset["metadata"].get("record_kind") == "benchmark_catalog":
+        raise ValueError("评价任务目录只提供任务资料，没有可回放的执行记录")
+    return case, dataset
+
+
+def replay_case(store: Store, case_id: str) -> dict:
+    return replay_record(store, *read_replay_source(store, case_id))
+
+
+def replay_record(store: Store, case: dict, dataset: dict) -> dict:
     run = store.add_run(case["title"], "replay", case["question"],
                         {"dataset_id": dataset["id"], "dataset_version": dataset["version"],
-                         "source": dataset["source"], "format": dataset["format"]}, case_id)
+                         "source": dataset["source"], "format": dataset["format"]}, case["id"])
     for record in case["events"]:
         event = Event.model_validate({**record, "event_id": uuid4().hex, "raw_ref": case["raw_path"]})
         store.add_event(run["id"], event)

@@ -14,7 +14,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from backend.config import ROOT, settings
-from backend.datasets import import_dataset, replay_case
+from backend.datasets import import_dataset, read_replay_source, replay_case, replay_record
 from backend.jobs import JobWorker
 from backend.schemas import ArchiveRequest, BatchRequest, CaseUpdate, DatasetImport, Event, RunCreate, StageRequest
 from backend.stages.registry import STAGES, algorithms
@@ -252,11 +252,10 @@ async def create_batch(body: BatchRequest):
     if algorithm.stage != body.stage:
         raise ValueError("所选方法与处理环节不一致")
     algorithm.parameter_model.model_validate({**algorithm.parameters, **body.params})
-    for case_id in body.case_ids:
-        store.get("cases", case_id)
+    sources = [read_replay_source(store, case_id) for case_id in body.case_ids]
     jobs = []
-    for case_id in body.case_ids:
-        run = replay_case(store, case_id)
+    for case, dataset in sources:
+        run = replay_record(store, case, dataset)
         jobs.append(worker.submit(run["id"], body.stage, body.algorithm, body.params))
     batch_id = uuid4().hex
     with store.connect() as db:
