@@ -1,0 +1,17 @@
+[Unit]
+Description=Agent execution observability and diagnosis
+After=network-online.target
+
+[Service]
+Type=simple
+User=ubuntu
+WorkingDirectory=/home/ubuntu/agent-observatory
+EnvironmentFile=/home/ubuntu/agent-observatory/.env
+Environment=PYTHONUNBUFFERED=1
+Environment=TMPDIR=/home/ubuntu/agent-observatory/runtime/temporary
+ExecStart=/home/ubuntu/agent-observatory/.venv-platform/bin/python -m uvicorn backend.main:app --host 127.0.0.1 --port 8765
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,23 @@
+from pathlib import Path
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_prefix="OBS_", env_file=ROOT / ".env", extra="ignore")
+
+    data_dir: Path = ROOT / "runtime"
+    model_base_url: str = "http://127.0.0.1:18331/v1"
+    model_name: str = "Qwen3-14B"
+    model_api_key: str = "local"
+    model_max_tokens: int = 4096
+    agent_max_turns: int = 8
+    agentsight_binary: str = ""
+    gateway_base_url: str = "http://127.0.0.1:8765"
+
+
+settings = Settings()
+

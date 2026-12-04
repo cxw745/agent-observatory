@@ -1,0 +1,96 @@
+# Agent Observatory
+
+一个在浏览器中查看Agent执行过程、管理实验数据、分析故障原因的实验平台。
+
+可以导入公开案例重新分析，也可以让Agent实际读取CSV、查询参考服务、生成报告，同时记录工具调用和Linux系统调用。六个处理环节分别管理，后续可以替换其中任意一个算法。
+
+## 页面与功能
+
+| 页面 | 可以完成的操作 |
+| --- | --- |
+| 运行总览 | 查看数据数量、近期任务、采集配置和方法数量 |
+| 数据集管理 | 导入JSON或CSV、查看原文、修改分类与标签、批量运行 |
+| 执行与处理 | 创建实际任务或回放，运行六个环节，查看系统事件与关联关系 |
+| 算法结果比较 | 比较同一记录上的诊断、耗时、模型调用和token用量 |
+| 方法与来源 | 查看每项方法的来源、版本和参数 |
+
+六个环节分别为：数据整理与筛选、跨层关联、风险与异常检测、证据检索、故障归因与定位、响应处置。当前登记11项方法，包括Who&When、AgentRx、R-Judge，以及筛选、关联、BM25检索和处置方法。
+
+## 启动条件
+
+- Python 3.12及以上、Node.js 20.19及以上、npm。
+- OpenAI兼容的模型服务，支持工具调用。
+- 现场系统采集需要Linux和strace。AgentSight还需要相应内核支持和采集权限。
+- macOS可以运行后端、数据管理、案例回放和诊断；Linux现场采集在实验机上执行。
+
+在项目目录安装依赖、准备公开数据：
+
+```bash
+mkdir -p .work/runtime
+export TMPDIR="$PWD/.work/runtime"
+uv sync --locked
+uv run python -m scripts.prepare_sources
+uv run python -m scripts.seed_data
+cp .env.example .env
+```
+
+填写`.env`中的模型地址和模型名称。默认导入Who&When的184条公开案例和一个Iris输入案例。既有实验配对数据通过`--paired-directory`单独导入，具体格式见[数据说明](docs/data.md)。
+
+构建前端并启动服务：
+
+```bash
+cd frontend
+npm ci
+npm run build
+cd ..
+uv run python -m uvicorn backend.main:app --host 127.0.0.1 --port 8765
+```
+
+浏览器访问`http://127.0.0.1:8765`，接口说明在`http://127.0.0.1:8765/docs`。
+
+## 文档索引
+
+| 文档 | 内容 |
+| --- | --- |
+| [需求与实现说明](需求与实现说明.md) | 产品范围、输入输出、验收条件 |
+| [研究与产品实施方案](研究与产品实施方案.md) | 当前程序结构、算法接口与运行方式 |
+| [原图与系统架构](docs/architecture.md) | 原架构图的对应关系、采用的技术及能力范围 |
+| [部署与演示](docs/operations.md) | 服务器部署、模型连接、演示与验证命令 |
+| [算法接入](docs/algorithms.md) | 六个环节怎样接入和替换算法 |
+| [数据管理](docs/data.md) | 数据格式、来源、标签和采集记录 |
+| [开源组件](docs/sources.md) | 来源、固定版本、使用方式和许可证 |
+| [架构资料核查](架构资料核查.md) | 白皮书与公开架构资料 |
+
+## 代码索引
+
+| 位置 | 职责 |
+| --- | --- |
+| `backend/main.py` | HTTP接口、模型调用记录和报告导出 |
+| `backend/store.py` | SQLite保存与查询 |
+| `backend/datasets.py` | 数据导入、标签和独立回放 |
+| `backend/jobs.py` | 后台任务与状态 |
+| `backend/execution/` | Agent运行、工具执行与系统采集 |
+| `backend/stages/` | 六个环节的方法 |
+| `backend/integrations/` | 上游诊断代码的输入输出转换 |
+| `frontend/src/` | 完整平台与公开演示页面 |
+| `vendor/AgentRx/` | 随项目保留的MIT许可源码及本地模型适配 |
+| `scripts/`、`checks/`、`tests/` | 安装、数据准备、真实检查和测试 |
+
+## 公开演示
+
+GitHub Pages展示从系统导出的公开案例和真实运行结果。页面标明数据来源与执行时间，可查看步骤和各环节结果。完整任务执行、系统采集和算法运行在实验平台完成。
+
+公开演示构建命令为`npm run build:demo`，输出目录为`frontend/dist-demo`。自动发布配置在`.github/workflows/pages.yml`。
+
+## 验证
+
+```bash
+uv run pytest --basetemp=.work/pytest
+cd frontend
+npm run build
+PLATFORM_URL=http://127.0.0.1:8765 npx playwright test
+```
+
+测试使用真实公开数据和实际HTTP服务。模型方法还需要运行[真实算法检查](checks/integrate_platform.py)；现场采集和恢复需要运行[现场检查](checks/validate_live.py)。程序完成与算法预测正确分别记录。
+
+实验文件、数据库、模型请求、凭据和工作汇报保留在本地，Git忽略规则已包含对应目录。服务器接口绑定本机地址，通过SSH连接访问。

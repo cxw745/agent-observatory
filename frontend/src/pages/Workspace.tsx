@@ -1,0 +1,269 @@
+import { useEffect, useState } from "react";
+import { Archive, Download, FileDown, Play, Plus, Search, Workflow } from "lucide-react";
+import { api, post, pretty, RecordData } from "../api";
+import { Badge, Empty, EventRow, JobResult, JsonView, Panel } from "../components";
+import { RelationshipGraph } from "../Graph";
+import { LiveTaskModal } from "./LiveTaskModal";
+
+type Props = {
+  runs: RecordData[];
+  datasets: RecordData[];
+  registry: RecordData;
+  selected: string;
+  setSelected: (id: string) => void;
+  tick: number;
+  refresh: () => void;
+  fail: (message: string) => void;
+};
+
+export function Workspace({ runs, datasets, registry, selected, setSelected, tick, refresh, fail }: Props) {
+  const [run, setRun] = useState<RecordData | null>(null);
+  const [events, setEvents] = useState<RecordData>({ items: [], total: 0 });
+  const [source, setSource] = useState("");
+  const [offset, setOffset] = useState(0);
+  const [stage, setStage] = useState("prepare");
+  const [algorithm, setAlgorithm] = useState("normalize_filter");
+  const [parameters, setParameters] = useState("{}");
+  const [inputJob, setInputJob] = useState("");
+  const [creating, setCreating] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [query, setQuery] = useState("EACCES OR error OR failed");
+  const [searchResults, setSearchResults] = useState<RecordData | null>(null);
+
+  async function load() {
+    if (!selected) {
+      setRun(null);
+      setEvents({ items: [], total: 0 });
+      return;
+    }
+    const filters = new URLSearchParams({ limit: "100", offset: String(offset) });
+    if (source) filters.set("source", source);
+    const [detail, records] = await Promise.all([
+      api(`/runs/${selected}`),
+      api(`/runs/${selected}/events?${filters}`),
+    ]);
+    setRun(detail);
+    setEvents(records);
+  }
+
+  useEffect(() => {
+    load().catch(error => fail(error.message));
+  }, [selected, source, offset, tick]);
+
+  const methods: RecordData[] = registry.algorithms.filter((item: RecordData) => item.stage === stage);
+  const method = methods.find(item => item.id === algorithm);
+
+  function selectStage(id: string) {
+    const first = registry.algorithms.find((item: RecordData) => item.stage === id);
+    setStage(id);
+    setInputJob("");
+    setAlgorithm(first.id);
+    setParameters(pretty(first.parameters));
+  }
+
+  async function launch() {
+    setBusy(true);
+    try {
+      await post(`/runs/${selected}/stages`, {
+        stage, algorithm, params: JSON.parse(parameters), input_job_id: inputJob || null,
+      });
+      await load();
+      refresh();
+    } catch (error) {
+      fail((error as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function pipeline() {
+    setBusy(true);
+    try {
+      await post(`/runs/${selected}/pipeline`, {});
+      await load();
+      refresh();
+    } catch (error) {
+      fail((error as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function search() {
+    setBusy(true);
+    try {
+      setSearchResults(await post(`/runs/${selected}/stages`, {
+        stage: "retrieve", algorithm: "fts5_bm25", params: { query, limit: 20 },
+      }));
+      await load();
+    } catch (error) {
+      fail((error as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function archive() {
+    setBusy(true);
+    try {
+      await post(`/runs/${selected}/archive`, {
+        version: "v1", task_type: "数据分析", fault_type: "未分类", labels: {},
+      });
+      refresh();
+    } catch (error) {
+      fail((error as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <>
+      <div className="section-intro">
+        <div>
+          <span className="eyebrow">EXECUTION WORKSPACE</span><h1>执行与处理工作台</h1>
+          <p>同一次任务的记录、系统证据与各环节结果。</p>
+        </div>
+        <button className="button primary" onClick={() => setCreating(true)}><Plus size={17} />现场任务</button>
+      </div>
+      <div className="run-selector">
+        <label>
+          当前执行
+          <select
+            value={selected}
+            onChange={event => {
+              setSelected(event.target.value);
+              setOffset(0);
+              setSearchResults(null);
+            }}
+          >
+            <option value="">选择一次执行</option>
+            {runs.map(item => (
+              <option key={item.id} value={item.id}>
+                {item.title.slice(0, 60)} · {item.mode === "live" ? "现场" : "回放"} · {item.id.slice(0, 8)}
+              </option>
+            ))}
+          </select>
+        </label>
+        {run && <><Badge value={run.mode} /><Badge value={run.state} /><Badge value={run.outcome} /></>}
+      </div>
+      {!run ? (
+        <Panel title="开始一次执行"><Empty>在数据集中选择公开案例进行回放，或创建现场任务。</Empty></Panel>
+      ) : (
+        <>
+          <Panel
+            title={run.title} subtitle={run.task}
+            actions={(
+              <div className="button-group">
+                <a className="button compact" href={`/api/runs/${selected}/report`}><FileDown size={15} />报告</a>
+                <a className="button compact" href={`/api/runs/${selected}/export`}><Download size={15} />原始记录</a>
+                {run.mode === "live" && (
+                  <button className="button compact" onClick={archive} disabled={busy || !["completed", "failed", "interrupted"].includes(run.state)}>
+                    <Archive size={15} />保存到数据集
+                  </button>
+                )}
+              </div>
+            )}
+          >
+            <div className="run-facts">
+              <div><small>执行编号</small><code>{run.id}</code></div>
+              <div><small>建立时间</small><span>{new Date(run.created_at).toLocaleString("zh-CN")}</span></div>
+              <div><small>记录数量</small><strong>{events.total.toLocaleString()}</strong></div>
+              <div><small>已完成环节</small><strong>{run.jobs.filter((job: RecordData) => job.state === "succeeded").length}</strong></div>
+            </div>
+            {Object.keys(run.summary).length > 0 && (
+              <details><summary>任务结果与采集记录</summary><JsonView value={run.summary} /></details>
+            )}
+          </Panel>
+          <Panel
+            title="六个处理环节" subtitle="每个环节独立运行，方法、参数、输入编号和输出均保留。"
+            actions={<button className="button primary" disabled={busy} onClick={pipeline}><Workflow size={16} />运行六个环节</button>}
+          >
+            <div className="stage-grid">
+              {Object.entries(registry.stages).map(([id, name], index) => (
+                <button className={`stage-card ${stage === id ? "active" : ""}`} key={id} onClick={() => selectStage(id)}>
+                  <span className="stage-number">{String(index + 1).padStart(2, "0")}</span>
+                  <strong>{String(name)}</strong>
+                  <small>{run.jobs.filter((job: RecordData) => job.stage === id && job.state === "succeeded").length} 次已完成</small>
+                </button>
+              ))}
+            </div>
+            <div className="algorithm-form">
+              <label>
+                选择方法
+                <select value={algorithm} onChange={event => {
+                  setAlgorithm(event.target.value);
+                  setParameters(pretty(methods.find(item => item.id === event.target.value)!.parameters));
+                }}>
+                  {methods.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+                </select>
+              </label>
+              <label>
+                输入记录
+                <select value={inputJob} onChange={event => setInputJob(event.target.value)}>
+                  <option value="">当前执行的全部原始事件</option>
+                  {run.jobs.filter((job: RecordData) => job.state === "succeeded" && job.output?.event_ids).map((job: RecordData) => (
+                    <option key={job.id} value={job.id}>
+                      {registry.stages[job.stage]} · {job.output.event_ids.length} 条 · {job.id.slice(0, 8)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <button className="button primary" disabled={busy} onClick={launch}><Play size={16} />运行所选方法</button>
+            </div>
+            {method && (
+              <div className="method-description">
+                <p>{method.description}</p><span>版本：{method.version}</span>
+                {method.needs_model && <span>使用真实模型调用</span>}
+                <span>来源：{method.source.startsWith("http")
+                  ? <a href={method.source} target="_blank" rel="noreferrer">查看开源实现</a>
+                  : method.source}</span>
+              </div>
+            )}
+            <details>
+              <summary>方法参数</summary>
+              <textarea className="code-input" rows={5} value={parameters} onChange={event => setParameters(event.target.value)} />
+            </details>
+          </Panel>
+          <div className="workspace-columns">
+            <Panel title="执行事件" subtitle="点击事件查看原文、关联编号和采集字段。">
+              <div className="filters">
+                <select value={source} onChange={event => { setSource(event.target.value); setOffset(0); }}>
+                  <option value="">全部来源</option><option value="agent">Agent</option><option value="tool">工具</option>
+                  <option value="os">操作系统</option><option value="model">模型请求与回答</option>
+                </select>
+                <span className="muted">{events.total.toLocaleString()} 条</span>
+              </div>
+              <div className="event-list">{events.items.map((event: RecordData) => <EventRow key={event.event_id} event={event} />)}</div>
+              <div className="pagination">
+                <button className="button compact" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - 100))}>上一页</button>
+                <span>{Math.min(offset + 1, events.total)} — {Math.min(offset + 100, events.total)}</span>
+                <button className="button compact" disabled={offset + 100 >= events.total} onClick={() => setOffset(offset + 100)}>下一页</button>
+              </div>
+            </Panel>
+            <Panel title="各环节运行结果" subtitle="程序错误保留原始信息；模型判断与人工标签分别展示。">
+              <div className="evidence-search">
+                <input value={query} onChange={event => setQuery(event.target.value)} placeholder="检索，例如 EACCES、failed" />
+                <button className="icon-button" title="检索证据" onClick={search} disabled={busy}><Search size={18} /></button>
+              </div>
+              {searchResults && <p className="muted">检索任务已建立：{searchResults.id.slice(0, 8)}</p>}
+              {run.jobs.length === 0 && <Empty>选择一个环节运行，即可查看结果。</Empty>}
+              {run.jobs.map((job: RecordData) => (
+                <div key={job.id}>
+                  <JobResult job={job} stageName={registry.stages[job.stage] ?? "Agent实际执行"} />
+                  {job.stage === "associate" && job.state === "succeeded" && <RelationshipGraph graph={job.output.graph} />}
+                </div>
+              ))}
+            </Panel>
+          </div>
+        </>
+      )}
+      {creating && (
+        <LiveTaskModal
+          datasets={datasets} fail={fail} onClose={() => setCreating(false)}
+          onCreated={id => { setCreating(false); setSelected(id); refresh(); }}
+        />
+      )}
+    </>
+  );
+}

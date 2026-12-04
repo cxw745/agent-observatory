@@ -1,0 +1,68 @@
+import { expect, test } from "@playwright/test";
+import path from "node:path";
+
+test("公开数据、案例回放、六环节与来源页面使用真实后端", async ({ page, request }) => {
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "执行观测与故障诊断", exact: true })).toBeVisible();
+  await expect(page.locator(".environment").getByText("11", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "数据集管理", exact: true }).click();
+  await expect(page.locator(".dataset-card").first()).toBeVisible();
+  await page.getByRole("button", { name: /Who&When · Hand-Crafted/ }).click();
+  await expect(page.getByText(/共 58 条/)).toBeVisible();
+  await page.getByRole("button", { name: "回放", exact: true }).first().click();
+  await expect(page.getByRole("heading", { name: "执行与处理工作台" })).toBeVisible();
+  await expect(page.locator(".event").first()).toBeVisible();
+  await expect(page.locator(".stage-card")).toHaveCount(6);
+  await page.getByRole("button", { name: "运行所选方法", exact: true }).click();
+  const selected = await page.locator(".run-selector select").inputValue();
+  let completed = false;
+  while (!completed) {
+    const response = await request.get(`/api/runs/${selected}`);
+    expect(response.ok()).toBeTruthy();
+    const run = await response.json();
+    const job = run.jobs.find((item: any) => item.algorithm === "normalize_filter");
+    if (job?.state === "failed") throw new Error(job.error);
+    completed = job?.state === "succeeded";
+    if (!completed) await new Promise(resolve => setTimeout(resolve, 1000));
+  }
+  await expect(page.locator(".job-result").first().getByText("成功", { exact: true })).toBeVisible({ timeout: 10000 });
+  await page.getByRole("button", { name: "方法与来源", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "方法与开源来源" })).toBeVisible();
+  await expect(page.locator(".method-card")).toHaveCount(11);
+});
+
+test("真实CSV文件可以从页面导入", async ({ page }) => {
+  await page.goto("/#page=datasets");
+  await page.getByRole("button", { name: "导入数据", exact: true }).click();
+  const dialog = page.locator(".modal");
+  await dialog.getByLabel("数据集名称").fill("UCI Iris · 页面导入验证");
+  await dialog.getByLabel("来源", { exact: true }).fill("https://archive.ics.uci.edu/dataset/53/iris/browser-validation");
+  await dialog.getByLabel("版本", { exact: true }).fill(`browser-${Date.now()}`);
+  await dialog.getByLabel("格式", { exact: true }).selectOption("csv");
+  await dialog.locator('input[type="file"]').setInputFiles(path.resolve("../runtime/imports/iris.csv"));
+  await dialog.getByRole("button", { name: "导入并建立目录" }).click();
+  await expect(page.getByRole("button", { name: /UCI Iris · 页面导入验证/ }).last()).toBeVisible();
+});
+
+test("窄屏页面可以阅读与切换数据集", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "执行观测与故障诊断", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "数据集管理", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "数据集管理", exact: true })).toBeVisible();
+  await expect(page.locator(".batch-choice").first()).toBeVisible();
+  const fits = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
+  expect(fits).toBeTruthy();
+});
+
+test("当前案例可以批量运行并查询独立结果", async ({ page }) => {
+  await page.goto("/#page=datasets");
+  const choices = page.locator(".batch-choice input");
+  await expect(choices.first()).toBeVisible();
+  await choices.nth(0).check();
+  await choices.nth(1).check();
+  await page.getByRole("button", { name: "提交批量运行", exact: true }).click();
+  const progress = page.getByRole("region", { name: "批量运行进度" });
+  await expect(progress.getByText("共 2 条；成功 2 条；失败 0 条。")).toBeVisible({ timeout: 30000 });
+  await expect(progress.getByRole("button", { name: /查看执行/ })).toHaveCount(2);
+});

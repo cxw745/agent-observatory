@@ -1,0 +1,300 @@
+import asyncio
+import json
+import sqlite3
+import socket
+from contextlib import asynccontextmanager
+from pathlib import Path
+from uuid import uuid4
+
+import httpx
+import pandas as pd
+from fastapi import FastAPI, File, Form, Request, UploadFile
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+
+from backend.config import ROOT, settings
+from backend.datasets import import_dataset, replay_case
+from backend.jobs import JobWorker
+from backend.schemas import ArchiveRequest, BatchRequest, CaseUpdate, DatasetImport, Event, RunCreate, StageRequest
+from backend.stages.registry import STAGES, algorithms
+from backend.store import Store, encode, now
+
+
+store = Store(settings.data_dir)
+worker = JobWorker(store)
+
+
+@asynccontextmanager
+async def lifespan(application: FastAPI):
+    store.initialize()
+    for name in ["temporary", "matplotlib"]:
+        (settings.data_dir / name).mkdir(exist_ok=True)
+    task = asyncio.create_task(worker.work())
+    yield
+    worker.stopping.set()
+    await task
+
+
+app = FastAPI(title="Agent执行观测与诊断平台", lifespan=lifespan)
+
+
+@app.exception_handler(KeyError)
+async def not_found(request: Request, error: KeyError):
+    return JSONResponse(status_code=404, content={"detail": str(error)})
+
+
+@app.exception_handler(ValueError)
+async def invalid_request(request: Request, error: ValueError):
+    return JSONResponse(status_code=422, content={"detail": str(error)})
+
+
+@app.exception_handler(sqlite3.IntegrityError)
+async def conflicting_record(request: Request, error: sqlite3.IntegrityError):
+    return JSONResponse(status_code=409, content={"detail": str(error)})
+
+
+@app.get("/api/health")
+async def health():
+    return {"status": "ok", "host": socket.gethostname(), "model": settings.model_name, "database": str(store.database),
+            "collector": "agentsight+strace" if settings.agentsight_binary else "strace",
+            "algorithms": len(algorithms)}
+
+
+@app.get("/api/overview")
+async def overview():
+    return store.overview()
+
+
+@app.get("/api/algorithms")
+async def list_algorithms():
+    return {"stages": STAGES, "algorithms": [algorithm.public() for algorithm in algorithms.values()]}
+
+
+@app.get("/api/datasets")
+async def datasets():
+    return store.list_datasets()
+
+
+@app.post("/api/datasets/import")
+async def create_dataset(body: DatasetImport):
+    return await asyncio.to_thread(import_dataset, store, body)
+
+
+@app.post("/api/datasets/upload")
+async def upload_dataset(file: UploadFile = File(), name: str = Form(), source: str = Form(), version: str = Form(), format: str = Form()):
+    destination = settings.data_dir / "imports" / f"{uuid4().hex}{Path(file.filename).suffix}"
+    with destination.open("wb") as output:
+        while content := await file.read(1024 * 1024):
+            output.write(content)
+    body = DatasetImport(name=name, source=source, version=version, format=format, path=str(destination))
+    return await asyncio.to_thread(import_dataset, store, body)
+
+
+@app.get("/api/cases")
+async def cases(dataset_id: str | None = None, outcome: str | None = None, fault_type: str | None = None,
+                task_type: str | None = None, search: str | None = None, limit: int = 100, offset: int = 0):
+    return store.list_cases(dataset_id, outcome, fault_type, task_type, search, limit, offset)
+
+
+@app.get("/api/cases/{case_id}")
+async def get_case(case_id: str):
+    return store.get("cases", case_id)
+
+
+@app.put("/api/cases/{case_id}")
+async def update_case(case_id: str, body: CaseUpdate):
+    return store.revise_case(case_id, body.model_dump())
+
+
+@app.get("/api/cases/{case_id}/revisions")
+async def label_revisions(case_id: str):
+    with store.connect() as db:
+        rows = db.execute("SELECT * FROM label_revisions WHERE case_id=? ORDER BY created_at", (case_id,)).fetchall()
+    return [dict(row) for row in rows]
+
+
+@app.post("/api/runs")
+async def create_run(body: RunCreate):
+    if body.mode == "replay":
+        if body.case_id is None:
+            raise ValueError("案例回放需要选择案例")
+        return replay_case(store, body.case_id)
+    source_path = settings.data_dir / "imports/iris.csv"
+    source_name = "UCI Iris"
+    if body.case_id:
+        case = store.get("cases", body.case_id)
+        dataset = store.get("datasets", case["dataset_id"])
+        if dataset["format"] != "csv":
+            raise ValueError("现场统计任务需要CSV数据集")
+        source_path = Path(case["raw_path"])
+        source_name = dataset["name"]
+    run = store.add_run(body.title, body.mode, body.task,
+                        {"scenario": body.scenario, "model": settings.model_name, "source_path": str(source_path),
+                         "source_name": source_name, "group_column": body.group_column}, body.case_id)
+    job = store.create_job(run["id"], "execute", "magentic_one", {}, [])
+    return {**run, "execution_job_id": job["id"]}
+
+
+@app.get("/api/runs")
+async def runs():
+    return store.list_runs()
+
+
+@app.get("/api/runs/{run_id}")
+async def get_run(run_id: str):
+    return {**store.get("runs", run_id), "jobs": store.jobs(run_id)}
+
+
+@app.get("/api/runs/{run_id}/events")
+async def events(run_id: str, source: str | None = None, limit: int = 200, offset: int = 0):
+    records = store.events(run_id)
+    if source:
+        records = [event for event in records if event.source == source]
+    return {"total": len(records), "items": [event.model_dump() for event in records[offset:offset + limit]]}
+
+
+@app.post("/api/runs/{run_id}/stages")
+async def start_stage(run_id: str, body: StageRequest):
+    store.get("runs", run_id)
+    return worker.submit(run_id, body.stage, body.algorithm, body.params, body.input_job_id)
+
+
+@app.post("/api/runs/{run_id}/pipeline")
+async def start_pipeline(run_id: str):
+    methods = [("prepare", "normalize_filter"), ("associate", "identity_graph"), ("risk", "system_rules"),
+               ("retrieve", "fts5_bm25"), ("diagnose", "who_all"), ("respond", "manual_review")]
+    return [worker.submit(run_id, stage, algorithm, {}) for stage, algorithm in methods]
+
+
+@app.get("/api/jobs")
+async def jobs():
+    return store.jobs()
+
+
+@app.get("/api/jobs/{job_id}")
+async def get_job(job_id: str):
+    return store.get("jobs", job_id)
+
+
+@app.get("/api/runs/{run_id}/export")
+async def export_run(run_id: str):
+    run = store.get("runs", run_id)
+    case = store.get("cases", run["case_id"]) if run["case_id"] else None
+    exported = {"run": run, "events": [event.model_dump() for event in store.events(run_id)],
+                "jobs": store.jobs(run_id), "labels": case["labels"] if case else None,
+                "algorithms": [algorithm.public() for algorithm in algorithms.values()]}
+    path = settings.data_dir / "exports" / f"{run_id}.json"
+    path.write_text(json.dumps(exported, ensure_ascii=False, indent=2))
+    return FileResponse(path, filename=f"agent-run-{run_id[:8]}.json", media_type="application/json")
+
+
+@app.post("/api/runs/{run_id}/archive")
+async def archive_run(run_id: str, body: ArchiveRequest):
+    run = store.get("runs", run_id)
+    if run["mode"] != "live":
+        raise ValueError("现场采集数据集只接收实际运行任务")
+    if run["state"] not in {"completed", "failed", "interrupted"}:
+        raise ValueError("执行结束后可以保存到数据集")
+    version = body.version
+    with store.connect() as db:
+        existing = db.execute("SELECT id FROM datasets WHERE source=? AND version=?", ("agent-observatory/live", version)).fetchone()
+        dataset_id = existing[0] if existing else uuid4().hex
+        if existing is None:
+            db.execute("INSERT INTO datasets VALUES (?,?,?,?,?,?,?)", (dataset_id, "项目采集记录", "agent-observatory/live", version,
+                                                                      "normalized", encode({"origin": "实际执行与系统采集"}), now()))
+        case_id = uuid4().hex
+        records = [event.model_dump() for event in store.events(run_id) if event.payload.get("purpose") != "analysis"]
+        path = store.directory / "runs" / run_id / "collected_case.json"
+        path.write_text(json.dumps({"run": run, "events": records}, ensure_ascii=False, indent=2))
+        db.execute("INSERT INTO cases VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                   (case_id, dataset_id, run_id, run["title"], run["task"], body.task_type, run["outcome"], body.fault_type,
+                    encode(body.labels), encode(records), str(path), now()))
+    return store.get("cases", case_id)
+
+
+@app.get("/api/runs/{run_id}/comparison")
+async def comparison(run_id: str):
+    records = store.events(run_id)
+    results = []
+    for job in store.jobs(run_id):
+        responses = [event.payload["response"] for event in records if event.kind == "model_response" and event.payload["job_id"] == job["id"]]
+        usages = [response["usage"] for response in responses if response.get("usage") is not None]
+        results.append({**job, "model_calls": len(responses), "usage_available_calls": len(usages),
+                        "total_tokens": sum(usage["total_tokens"] for usage in usages) if usages else None})
+    return results
+
+
+@app.post("/api/batches")
+async def create_batch(body: BatchRequest):
+    algorithm = algorithms[body.algorithm]
+    if algorithm.stage != body.stage:
+        raise ValueError("所选方法与处理环节不一致")
+    algorithm.parameter_model.model_validate({**algorithm.parameters, **body.params})
+    for case_id in body.case_ids:
+        store.get("cases", case_id)
+    jobs = []
+    for case_id in body.case_ids:
+        run = replay_case(store, case_id)
+        jobs.append(worker.submit(run["id"], body.stage, body.algorithm, body.params))
+    batch_id = uuid4().hex
+    with store.connect() as db:
+        db.execute("INSERT INTO batches VALUES (?,?,?,?,?,?,?)", (batch_id, body.title, body.stage, body.algorithm,
+                                                                encode(body.params), encode([job["id"] for job in jobs]), now()))
+    return {**store.get("batches", batch_id), "jobs": jobs}
+
+
+@app.get("/api/batches/{batch_id}")
+async def get_batch(batch_id: str):
+    batch = store.get("batches", batch_id)
+    jobs = [store.get("jobs", job_id) for job_id in batch["job_ids"]]
+    return {**batch, "jobs": jobs, "total": len(jobs), "succeeded": sum(job["state"] == "succeeded" for job in jobs),
+            "failed": sum(job["state"] == "failed" for job in jobs)}
+
+
+@app.get("/api/runs/{run_id}/report")
+async def report(run_id: str):
+    run = store.get("runs", run_id)
+    lines = [f"# {run['title']}", "", f"执行编号：{run_id}", f"运行方式：{run['mode']}",
+             f"任务结果：{run['outcome']}", "", "## 用户任务", "", run["task"], "", "## 各环节结果", ""]
+    for job in reversed(store.jobs(run_id)):
+        lines.extend([f"### {STAGES.get(job['stage'], '任务执行')} · {job['algorithm']}", "",
+                      f"状态：{job['state']}；耗时：{job['elapsed_seconds']}秒", "",
+                      "```json", json.dumps(job["output"], ensure_ascii=False, indent=2) if job["output"] else job["error"] or "尚未完成", "```", ""])
+    path = settings.data_dir / "exports" / f"{run_id}.md"
+    path.write_text("\n".join(lines))
+    return FileResponse(path, filename=f"agent-report-{run_id[:8]}.md", media_type="text/markdown")
+
+
+@app.get("/api/reference/table/{run_id}")
+async def reference_data(run_id: str):
+    configuration = store.get("runs", run_id)["config"]
+    frame = pd.read_csv(configuration["source_path"])
+    return {"source": configuration["source_name"], "rows": len(frame),
+            "groups": frame.groupby(configuration["group_column"], dropna=False).size().reset_index(name="count").to_dict(orient="records")}
+
+
+@app.post("/api/model/{run_id}/{job_id}/v1/chat/completions")
+async def model_gateway(run_id: str, job_id: str, request: Request):
+    job = store.get("jobs", job_id)
+    if job["run_id"] != run_id:
+        raise ValueError("模型调用与任务编号不一致")
+    incoming = await request.json()
+    body = {**incoming, "chat_template_kwargs": {"enable_thinking": False}, "stream": False}
+    body.setdefault("max_tokens", settings.model_max_tokens)
+    purpose = "execution" if job["stage"] == "execute" else "analysis"
+    store.add_event(run_id, Event(source="model", kind="model_request", actor=settings.model_name,
+                                 content=json.dumps(body["messages"], ensure_ascii=False), timestamp=now(),
+                                 payload={"request": body, "job_id": job_id, "purpose": purpose}))
+    async with httpx.AsyncClient(timeout=None, trust_env=False) as client:
+        upstream = await client.post(f"{settings.model_base_url}/chat/completions", json=body,
+                                     headers={"Authorization": f"Bearer {settings.model_api_key}"})
+    result = upstream.json()
+    store.add_event(run_id, Event(source="model", kind="model_response", actor=settings.model_name,
+                                 content=json.dumps(result, ensure_ascii=False), timestamp=now(),
+                                 payload={"response": result, "job_id": job_id, "http_status": upstream.status_code, "purpose": purpose}))
+    return JSONResponse(status_code=upstream.status_code, content=result)
+
+
+frontend = ROOT / "frontend/dist"
+if frontend.exists():
+    app.mount("/", StaticFiles(directory=frontend, html=True), name="frontend")

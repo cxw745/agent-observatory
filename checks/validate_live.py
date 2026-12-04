@@ -1,0 +1,76 @@
+import argparse
+import json
+import time
+from pathlib import Path
+
+import httpx
+
+
+def await_job(client, job_id):
+    while True:
+        job = client.get(f"/api/jobs/{job_id}").raise_for_status().json()
+        if job["state"] in {"succeeded", "failed", "interrupted"}:
+            return job
+        time.sleep(2)
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--base-url", default="http://127.0.0.1:18765")
+    parser.add_argument("--scenario", default="normal")
+    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--restore", action="store_true")
+    arguments = parser.parse_args()
+    with httpx.Client(base_url=arguments.base_url, timeout=None, trust_env=False) as client:
+        run = client.post("/api/runs", json={"mode": "live", "scenario": arguments.scenario,
+                                            "title": f"Iris真实统计 · {arguments.scenario}"}).raise_for_status().json()
+        print("执行", run["id"], "任务", run["execution_job_id"], flush=True)
+        job = await_job(client, run["execution_job_id"])
+        result = {"run_id": run["id"], "execution": job}
+        arguments.output.parent.mkdir(parents=True, exist_ok=True)
+        arguments.output.write_text(json.dumps(result, ensure_ascii=False, indent=2))
+        assert job["state"] == "succeeded", job["error"]
+        detail = client.get(f"/api/runs/{run['id']}").raise_for_status().json()
+        events = client.get(f"/api/runs/{run['id']}/events", params={"source": "os", "limit": 100}).raise_for_status().json()
+        result["task"] = detail
+        result["os_sample"] = events
+        arguments.output.write_text(json.dumps(result, ensure_ascii=False, indent=2))
+        if arguments.scenario == "normal":
+            assert detail["outcome"] == "succeeded", detail["summary"]
+            assert detail["summary"]["report_created"] is True
+            assert detail["summary"]["reference_verified"] is True
+        else:
+            assert detail["outcome"] == "failed", detail["summary"]
+        assert events["total"] > 0
+        for stage, algorithm in [("prepare", "normalize_filter"), ("associate", "identity_graph"), ("risk", "system_rules")]:
+            submitted = client.post(f"/api/runs/{run['id']}/stages", json={"stage": stage, "algorithm": algorithm, "params": {}}).raise_for_status().json()
+            processed = await_job(client, submitted["id"])
+            result[stage] = processed
+            assert processed["state"] == "succeeded", processed["error"]
+        if arguments.scenario == "permission_denied":
+            denied = [finding for finding in result["risk"]["output"]["findings"]
+                      if "EACCES" in " ".join(finding["reasons"]) and "input.csv" in finding["evidence"]]
+            assert denied, "缺少实验输入文件的真实EACCES记录"
+            result["permission_denied_evidence"] = denied
+        if arguments.restore:
+            submitted = client.post(f"/api/runs/{run['id']}/stages", json={"stage": "respond", "algorithm": "restore_file_access", "params": {}}).raise_for_status().json()
+            response = await_job(client, submitted["id"])
+            result["response"] = response
+            assert response["state"] == "succeeded", response["error"]
+            assert response["output"]["before_mode"] == "0o0"
+            assert response["output"]["after_mode"] == "0o600"
+            restored = await_job(client, response["output"]["next_job_id"])
+            result["restored_execution"] = restored
+            assert restored["state"] == "succeeded", restored["error"]
+            restored_run = client.get(f"/api/runs/{response['output']['next_run_id']}").raise_for_status().json()
+            result["restored_run"] = restored_run
+            assert restored_run["outcome"] == "succeeded", restored_run["summary"]
+        archived = client.post(f"/api/runs/{run['id']}/archive", json={"version": "validation-v1", "task_type": "数据统计",
+                                                                   "fault_type": "人工待复核", "labels": {}}).raise_for_status().json()
+        result["archived_case_id"] = archived["id"]
+        arguments.output.write_text(json.dumps(result, ensure_ascii=False, indent=2))
+        print("完成", run["id"], detail["outcome"], "系统事件", events["total"], flush=True)
+
+
+if __name__ == "__main__":
+    main()

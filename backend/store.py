@@ -1,0 +1,219 @@
+import json
+import sqlite3
+from contextlib import contextmanager
+from datetime import datetime, timezone
+from pathlib import Path
+from uuid import uuid4
+
+from backend.schemas import Event
+
+
+def now() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+def encode(value) -> str:
+    return json.dumps(value, ensure_ascii=False)
+
+
+class Store:
+    def __init__(self, directory: Path):
+        self.directory = directory
+        self.database = directory / "observatory.db"
+
+    @contextmanager
+    def connect(self):
+        connection = sqlite3.connect(self.database, timeout=30)
+        connection.row_factory = sqlite3.Row
+        connection.execute("PRAGMA foreign_keys=ON")
+        try:
+            with connection:
+                yield connection
+        finally:
+            connection.close()
+
+    def initialize(self):
+        self.directory.mkdir(parents=True, exist_ok=True)
+        for name in ["imports", "runs", "jobs", "exports"]:
+            (self.directory / name).mkdir(exist_ok=True)
+        with self.connect() as db:
+            db.execute("PRAGMA journal_mode=WAL")
+            db.executescript("""
+                CREATE TABLE IF NOT EXISTS datasets (
+                    id TEXT PRIMARY KEY, name TEXT NOT NULL, source TEXT NOT NULL,
+                    version TEXT NOT NULL, format TEXT NOT NULL, metadata TEXT NOT NULL,
+                    created_at TEXT NOT NULL, UNIQUE(source, version)
+                );
+                CREATE TABLE IF NOT EXISTS cases (
+                    id TEXT PRIMARY KEY, dataset_id TEXT NOT NULL REFERENCES datasets(id),
+                    source_id TEXT NOT NULL, title TEXT NOT NULL, question TEXT NOT NULL,
+                    task_type TEXT NOT NULL, outcome TEXT NOT NULL, fault_type TEXT NOT NULL,
+                    labels TEXT NOT NULL, events TEXT NOT NULL, raw_path TEXT NOT NULL,
+                    updated_at TEXT NOT NULL, UNIQUE(dataset_id, source_id)
+                );
+                CREATE TABLE IF NOT EXISTS label_revisions (
+                    id TEXT PRIMARY KEY, case_id TEXT NOT NULL REFERENCES cases(id),
+                    previous TEXT NOT NULL, current TEXT NOT NULL, created_at TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS runs (
+                    id TEXT PRIMARY KEY, case_id TEXT REFERENCES cases(id), title TEXT NOT NULL,
+                    mode TEXT NOT NULL, state TEXT NOT NULL, outcome TEXT NOT NULL,
+                    task TEXT NOT NULL, config TEXT NOT NULL, summary TEXT NOT NULL,
+                    created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS events (
+                    seq INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL UNIQUE,
+                    run_id TEXT NOT NULL REFERENCES runs(id), source TEXT NOT NULL,
+                    kind TEXT NOT NULL, actor TEXT NOT NULL, content TEXT NOT NULL,
+                    data TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS events_run ON events(run_id, seq);
+                CREATE VIRTUAL TABLE IF NOT EXISTS event_search USING fts5(
+                    event_id UNINDEXED, run_id UNINDEXED, text, tokenize='unicode61'
+                );
+                CREATE TABLE IF NOT EXISTS jobs (
+                    id TEXT PRIMARY KEY, run_id TEXT NOT NULL REFERENCES runs(id),
+                    stage TEXT NOT NULL, algorithm TEXT NOT NULL, params TEXT NOT NULL,
+                    input_event_ids TEXT NOT NULL, state TEXT NOT NULL,
+                    output TEXT, error TEXT, created_at TEXT NOT NULL,
+                    started_at TEXT, finished_at TEXT, elapsed_seconds REAL
+                );
+                CREATE TABLE IF NOT EXISTS actions (
+                    id TEXT PRIMARY KEY, run_id TEXT NOT NULL REFERENCES runs(id),
+                    job_id TEXT NOT NULL REFERENCES jobs(id), action TEXT NOT NULL,
+                    result TEXT NOT NULL, created_at TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS batches (
+                    id TEXT PRIMARY KEY, title TEXT NOT NULL, stage TEXT NOT NULL,
+                    algorithm TEXT NOT NULL, params TEXT NOT NULL, job_ids TEXT NOT NULL,
+                    created_at TEXT NOT NULL
+                );
+            """)
+            db.execute("UPDATE jobs SET state='interrupted', error='服务重新启动，原执行已中断' WHERE state='running'")
+            db.execute("UPDATE runs SET state='interrupted' WHERE state='running'")
+
+    def get(self, table: str, record_id: str) -> dict:
+        assert table in {"datasets", "cases", "runs", "jobs", "batches"}
+        with self.connect() as db:
+            row = db.execute(f"SELECT * FROM {table} WHERE id=?", (record_id,)).fetchone()
+        if row is None:
+            raise KeyError(f"记录不存在：{record_id}")
+        return self.decode(dict(row))
+
+    @staticmethod
+    def decode(record: dict) -> dict:
+        for key in ["metadata", "labels", "events", "config", "summary", "params", "input_event_ids", "output", "result", "job_ids"]:
+            if key in record and record[key] is not None:
+                record[key] = json.loads(record[key])
+        return record
+
+    def list_datasets(self) -> list[dict]:
+        with self.connect() as db:
+            rows = db.execute("""
+                SELECT d.*, COUNT(c.id) AS case_count FROM datasets d
+                LEFT JOIN cases c ON c.dataset_id=d.id GROUP BY d.id ORDER BY d.created_at
+            """).fetchall()
+        return [self.decode(dict(row)) for row in rows]
+
+    def list_cases(self, dataset_id=None, outcome=None, fault_type=None, task_type=None, search=None, limit=100, offset=0):
+        clauses = []
+        values = []
+        for key, value in [("dataset_id", dataset_id), ("outcome", outcome), ("fault_type", fault_type), ("task_type", task_type)]:
+            if value:
+                clauses.append(f"c.{key}=?")
+                values.append(value)
+        if search:
+            clauses.append("(c.title LIKE ? OR c.question LIKE ?)")
+            values.extend([f"%{search}%", f"%{search}%"])
+        condition = " WHERE " + " AND ".join(clauses) if clauses else ""
+        with self.connect() as db:
+            total = db.execute("SELECT COUNT(*) FROM cases c" + condition, values).fetchone()[0]
+            rows = db.execute("""
+                SELECT c.id, c.dataset_id, c.source_id, c.title, c.question, c.task_type,
+                    c.outcome, c.fault_type, c.labels, c.updated_at, d.name AS dataset_name,
+                    json_array_length(c.events) AS event_count
+                FROM cases c JOIN datasets d ON d.id=c.dataset_id
+            """ + condition + " ORDER BY c.dataset_id, c.source_id LIMIT ? OFFSET ?", [*values, limit, offset]).fetchall()
+        return {"total": total, "items": [self.decode(dict(row)) for row in rows]}
+
+    def revise_case(self, case_id: str, changes: dict):
+        previous = self.get("cases", case_id)
+        with self.connect() as db:
+            db.execute("INSERT INTO label_revisions VALUES (?, ?, ?, ?, ?)",
+                       (uuid4().hex, case_id, encode({key: previous[key] for key in changes}), encode(changes), now()))
+            db.execute("UPDATE cases SET task_type=?, outcome=?, fault_type=?, labels=?, updated_at=? WHERE id=?",
+                       (changes["task_type"], changes["outcome"], changes["fault_type"], encode(changes["labels"]), now(), case_id))
+        return self.get("cases", case_id)
+
+    def add_run(self, title: str, mode: str, task: str, config: dict, case_id=None) -> dict:
+        run_id = uuid4().hex
+        with self.connect() as db:
+            db.execute("INSERT INTO runs VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                       (run_id, case_id, title, mode, "ready", "unknown", task, encode(config), "{}", now(), now()))
+        (self.directory / "runs" / run_id).mkdir()
+        return self.get("runs", run_id)
+
+    def list_runs(self):
+        with self.connect() as db:
+            rows = db.execute("SELECT r.*, (SELECT COUNT(*) FROM events e WHERE e.run_id=r.id) AS event_count FROM runs r ORDER BY created_at DESC").fetchall()
+        return [self.decode(dict(row)) for row in rows]
+
+    def update_run(self, run_id: str, state: str, outcome: str, summary: dict):
+        with self.connect() as db:
+            db.execute("UPDATE runs SET state=?, outcome=?, summary=?, updated_at=? WHERE id=?",
+                       (state, outcome, encode(summary), now(), run_id))
+
+    def add_event(self, run_id: str, event: Event):
+        record = event.model_dump(mode="json")
+        with self.connect() as db:
+            db.execute("INSERT INTO events(id,run_id,source,kind,actor,content,data) VALUES (?,?,?,?,?,?,?)",
+                       (event.event_id, run_id, event.source, event.kind, event.actor, event.content, encode(record)))
+            text = " ".join([event.actor, event.kind, event.content, encode(event.payload)])
+            db.execute("INSERT INTO event_search(event_id, run_id, text) VALUES (?, ?, ?)", (event.event_id, run_id, text))
+
+    def events(self, run_id: str) -> list[Event]:
+        with self.connect() as db:
+            rows = db.execute("SELECT data FROM events WHERE run_id=? ORDER BY seq", (run_id,)).fetchall()
+        return [Event.model_validate_json(row[0]) for row in rows]
+
+    def search(self, run_id: str, query: str, limit=20):
+        with self.connect() as db:
+            rows = db.execute("""
+                SELECT event_id, bm25(event_search) AS score, snippet(event_search,2,'','', ' … ',35) AS snippet
+                FROM event_search WHERE event_search MATCH ? AND run_id=? ORDER BY score LIMIT ?
+            """, (query, run_id, limit)).fetchall()
+        return [dict(row) for row in rows]
+
+    def create_job(self, run_id: str, stage: str, algorithm: str, params: dict, event_ids: list[str]) -> dict:
+        job_id = uuid4().hex
+        with self.connect() as db:
+            db.execute("""INSERT INTO jobs(id,run_id,stage,algorithm,params,input_event_ids,state,created_at)
+                          VALUES (?,?,?,?,?,?,'queued',?)""",
+                       (job_id, run_id, stage, algorithm, encode(params), encode(event_ids), now()))
+        return self.get("jobs", job_id)
+
+    def jobs(self, run_id=None):
+        condition = " WHERE run_id=?" if run_id else ""
+        with self.connect() as db:
+            rows = db.execute("SELECT * FROM jobs" + condition + " ORDER BY created_at DESC", [run_id] if run_id else []).fetchall()
+        return [self.decode(dict(row)) for row in rows]
+
+    def next_job(self):
+        with self.connect() as db:
+            row = db.execute("SELECT id FROM jobs WHERE state='queued' ORDER BY created_at LIMIT 1").fetchone()
+            if row is None:
+                return None
+            db.execute("UPDATE jobs SET state='running', started_at=? WHERE id=?", (now(), row[0]))
+        return self.get("jobs", row[0])
+
+    def finish_job(self, job_id: str, output: dict | None, error: str | None, elapsed: float):
+        with self.connect() as db:
+            db.execute("UPDATE jobs SET state=?, output=?, error=?, elapsed_seconds=?, finished_at=? WHERE id=?",
+                       ("failed" if error else "succeeded", encode(output) if output is not None else None, error, elapsed, now(), job_id))
+
+    def overview(self):
+        with self.connect() as db:
+            counts = {table: db.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0] for table in ["datasets", "cases", "runs", "events", "jobs", "actions"]}
+            counts["fault_types"] = [dict(row) for row in db.execute("SELECT fault_type, COUNT(*) AS count FROM cases GROUP BY fault_type ORDER BY count DESC")]
+            counts["job_states"] = [dict(row) for row in db.execute("SELECT state, COUNT(*) AS count FROM jobs GROUP BY state")]
+        return counts
