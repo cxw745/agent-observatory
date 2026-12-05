@@ -1,8 +1,14 @@
 # Agent Observatory
 
-一个在浏览器中查看Agent执行过程、管理安全数据、分析风险来源的实验平台。主要开发、调试与部署环境为cxw-745，本地保存代码与文档备份。
+一个在浏览器中查看 Agent 执行过程、管理安全数据、分析风险来源的实验平台。工作台部署在 cxw-745，公开演示发布在 GitHub Pages。
 
-可以导入公开案例重新分析，也可以让Agent实际读取CSV、查询参考服务、生成报告，同时记录工具调用和Linux系统调用。六个处理环节分别管理，后续可以替换其中任意一个算法。
+可以导入公开案例回放，也可以让 Agent 实际读取 CSV、查询参考服务和生成报告。系统在同一次执行中关联应用记录、工具调用和 Linux 证据。六个处理环节可以分别选择方法。
+
+## 从这里开始
+
+- 看产品架构、风险分类和四类真实案例。[打开公开演示](https://cxw745.github.io/agent-observatory/)
+- 在 cxw-745 创建现场任务、查看原文和运行算法。通过 SSH 转发访问。[打开工作台](http://127.0.0.1:18765/) · [打开 Opik](http://127.0.0.1:18766/) · [部署与访问说明](docs/operations.md)
+- 接入自己的检测、归因或证据处理算法。[算法接入步骤](docs/algorithms.md)
 
 ## 页面与功能
 
@@ -10,8 +16,9 @@
 | --- | --- |
 | 运行总览 | 查看数据数量、近期任务、采集配置和方法数量 |
 | 数据集管理 | 导入JSON或CSV、查看原文、修改分类与标签、批量运行 |
-| 执行与处理 | 创建现场任务或回放，运行六个环节，查看系统事件及关联关系，下载有归档的 strace 原文 |
-| 算法结果比较 | 比较同一记录上的诊断、耗时、模型调用和token用量 |
+| 执行与处理 | 固定步骤、Agent 或批量采集。查看应用轨迹、系统事件、资源样本和原文，归档并回放 |
+| 算法结果比较 | 在同一执行上比较所选方法和证据范围，查看标签命中、耗时及模型用量 |
+| Opik 观测 | 在工作台查看调用摘要，进入 Opik 原生页面查看详细轨迹和实验 |
 | 方法与来源 | 查看每项方法的来源、版本和参数 |
 
 六个环节分别为：数据整理与筛选、跨层关联、风险与异常检测、证据检索、故障归因与定位、响应处置。当前登记12项方法，包括Who&When、AgentRx、R-Judge，以及筛选、关联、BM25检索和处置方法。
@@ -28,13 +35,15 @@
 ```bash
 mkdir -p .work/runtime
 export TMPDIR="$PWD/.work/runtime"
+test -f .env || cp .env.example .env
 uv sync --locked
 uv run python -m scripts.prepare_sources
 uv run python -m scripts.seed_data
-cp .env.example .env
 ```
 
-在服务器`.env`中配置`OBS_DEEPSEEK_API_KEY`。默认导入R-Judge的571条原始安全记录、Who&When的184条案例和一个Iris输入案例，分别分类。既有实验配对数据通过`--paired-directory`单独导入。论文轨迹数据与下载版本见[基准与算法接入](docs/trajectory-benchmarks.md)。
+基础数据包括 R-Judge 原始安全记录、Who&When 原版案例和 Iris 输入表。[论文基准与导入](docs/trajectory-benchmarks.md)
+
+内置模型算法使用服务器默认 DeepSeek。单次现场 Agent 任务也可自填兼容 API。[部署与凭据配置](docs/operations.md)
 
 构建前端并启动服务：
 
@@ -63,14 +72,14 @@ uv run python -m uvicorn backend.main:app --host 127.0.0.1 --port 8765
 | [部署与演示](docs/operations.md) | 服务器部署、模型连接、演示与验证命令 |
 | [现场采集与跨层证据](docs/cross-layer-collection.md) | 手动执行、批量采集、Opik 内嵌与算法比较 |
 | [算法接入](docs/algorithms.md) | 六个环节怎样接入和替换算法 |
-| [基准与算法接入](docs/trajectory-benchmarks.md) | Who&When、AgentRx、HINTBench、ATBench与AttriGuard的用途 |
+| [论文基准与导入](docs/trajectory-benchmarks.md) | Who&When Pro、TrajErrBench、AgentRx、HINTBench、ATBench 等来源及实际导入范围 |
 | [数据管理](docs/data.md) | 数据格式、来源、标签和采集记录 |
 | [开源组件](docs/sources.md) | 来源、固定版本、使用方式和许可证 |
 | [架构资料核查](架构资料核查.md) | 白皮书与公开架构资料 |
 
 ## Opik接入
 
-Opik与任务服务分别运行。使用固定版本2.4.5，数据集和实验结果通过官方Python SDK写入。任务成功或失败后自动同步，也可以在工作台点击“写入Opik”。同步成功后可打开Opik项目，并通过执行编号回到原始证据。
+Opik 与任务服务分别运行。平台使用官方 Python SDK 同步调用、数据集与实验结果。单次任务处理后可自动同步，批量采集归档后可以按条同步。工作台支持内嵌查看调用摘要，详细记录在 Opik 原生页面查看。
 
 ```bash
 bash scripts/prepare_opik_source.sh
@@ -84,13 +93,14 @@ bash scripts/manage_opik.sh up --detach --no-build --pull never
 
 | 位置 | 职责 |
 | --- | --- |
-| `backend/main.py` | HTTP接口、模型调用记录和报告导出 |
+| [`backend/main.py`](backend/main.py) | HTTP 接口、模型网关和报告导出 |
+| [`backend/collection.py`](backend/collection.py) | 现场任务、批量采集和归档 |
 | `backend/store.py` | SQLite保存与查询 |
 | `backend/datasets.py` | 数据导入、标签和独立回放 |
 | `backend/jobs.py` | 后台任务与状态 |
 | `backend/execution/` | Agent运行、工具执行与系统采集 |
-| `backend/stages/` | 六个环节的方法 |
-| `backend/integrations/` | 上游诊断代码的输入输出转换 |
+| [`backend/stages/`](backend/stages/) | 各环节的方法及登记接口 |
+| [`backend/integrations/`](backend/integrations/) | 上游算法的输入输出转换 |
 | `frontend/src/` | 完整平台与公开演示页面 |
 | `vendor/AgentRx/` | 随项目保留的MIT许可源码及本地模型适配 |
 | `scripts/`、`checks/`、`tests/` | 安装、数据准备、真实检查和测试 |
@@ -106,10 +116,9 @@ GitHub Pages 提供可点选的全链路架构、OWASP 风险分类和四类真�
 ```bash
 uv run pytest --basetemp=.work/pytest
 cd frontend
-npm run build
-PLATFORM_URL=http://127.0.0.1:8765 npx playwright test
+npm run build:server
 ```
 
-测试使用真实公开数据和实际HTTP服务。模型方法还需要运行[真实算法检查](checks/integrate_platform.py)；现场采集和恢复需要运行[现场检查](checks/validate_live.py)。程序完成与算法预测正确分别记录。
+完整工作台浏览器检查使用已导入数据和已采集样本的 cxw-745。公开页检查可以从任何已部署的同版静态页面执行。平台记录程序状态与算法评价两项结果。[验证入口和覆盖范围](docs/operations.md#验收清单)
 
 实验文件、数据库、模型请求、凭据和工作汇报保留在本地，Git忽略规则已包含对应目录。服务器接口绑定本机地址，通过SSH连接访问。

@@ -62,6 +62,27 @@ uv run python checks/validate_live.py --scenario permission_denied --restore --o
 
 第一条调用实际模型，后两条需要Linux现场平台。权限实验中，采集器使用所需权限，Agent与工具使用服务账户运行。
 
+## 验收清单
+
+| 检查项 | 验收内容 | 检查入口 |
+| --- | --- | --- |
+| 数据与回放 | 公共数据的数量、来源、独立回放和任务目录限制 | `checks.verify_extended_benchmarks`、`checks.verify_trajectory_benchmarks`、`checks.verify_security_catalogs` |
+| 执行与采集 | 统计报告核验、工具编号、strace 原文和 RSS 样本；已归档记录可回放 | `checks.verify_collection` |
+| 批量运行 | 单条结果、归档与错误状态；参数无效时不建立批次 | `checks.verify_batch_api`、`checks.verify_collection` |
+| 算法与对照 | 各环节可执行；可在同一执行上查看输入范围、返回结果和标签评价 | [算法接入](algorithms.md)与「算法结果比较」 |
+| 观测与展示 | Opik 可读回调用、实验与数据集；公开案例与 SVG 可浏览 | `checks.verify_opik`、Playwright |
+
+服务器运行 `.venv-platform/bin/python -m pytest --basetemp=.work/pytest` 可核对后端。工作台浏览器检查需要已导入的公开数据、真实现场任务和已同步的 Opik 样本。在本机 `frontend` 目录执行：
+
+```bash
+TMPDIR="$PWD/../.work/runtime" PLATFORM_URL=http://127.0.0.1:18765 \
+  VERIFIED_LIVE_RUN_ID=3a8f66afdb214464986fa7a24044fa63 npx playwright test
+TMPDIR="$PWD/../.work/runtime" PUBLIC_DEMO_URL=http://127.0.0.1:18765/agent-observatory/ \
+  npx playwright test --config public-demo.config.ts
+```
+
+验证已采集记录时，`checks.verify_collection` 接受 `--manual-run-id` 和 `--batch-id`。仅需要验证新的模型连接时，使用 `--agent` 运行一次实际任务。
+
 ## GitHub Pages
 
 Pages发布从公开案例导出的只读展示。它不需要连接实验机。发布前使用`npm run build:demo`构建，`.github/workflows/pages.yml`负责自动发布。页面路径为`/agent-observatory/`。
