@@ -14,12 +14,12 @@
 | 算法结果比较 | 比较同一记录上的诊断、耗时、模型调用和token用量 |
 | 方法与来源 | 查看每项方法的来源、版本和参数 |
 
-六个环节分别为：数据整理与筛选、跨层关联、风险与异常检测、证据检索、故障归因与定位、响应处置。当前登记11项方法，包括Who&When、AgentRx、R-Judge，以及筛选、关联、BM25检索和处置方法。
+六个环节分别为：数据整理与筛选、跨层关联、风险与异常检测、证据检索、故障归因与定位、响应处置。当前登记12项方法，包括Who&When、AgentRx、R-Judge，以及筛选、关联、BM25检索和处置方法。
 
 ## 启动条件
 
 - Python 3.12及以上、Node.js 20.19及以上、npm。
-- OpenAI兼容的模型服务，支持工具调用。
+- 需要运行模型方法时，配置DeepSeek API凭据。
 - 现场系统采集需要Linux和strace。AgentSight还需要相应内核支持和采集权限。
 - macOS可以运行后端、数据管理、案例回放和诊断；Linux现场采集在实验机上执行。
 
@@ -34,7 +34,7 @@ uv run python -m scripts.seed_data
 cp .env.example .env
 ```
 
-填写`.env`中的模型地址和模型名称。默认导入R-Judge的571条原始安全记录、Who&When的184条案例和一个Iris输入案例，分别分类。既有实验配对数据通过`--paired-directory`单独导入，具体格式见[数据说明](docs/data.md)。
+在服务器`.env`中配置`OBS_DEEPSEEK_API_KEY`。默认导入R-Judge的571条原始安全记录、Who&When的184条案例和一个Iris输入案例，分别分类。既有实验配对数据通过`--paired-directory`单独导入。论文轨迹数据与下载版本见[基准与算法接入](docs/trajectory-benchmarks.md)。
 
 构建前端并启动服务：
 
@@ -62,6 +62,7 @@ uv run python -m uvicorn backend.main:app --host 127.0.0.1 --port 8765
 | [现成平台复用](docs/platform-reuse.md) | Opik复用范围、接口分工和不调用模型的验证安排 |
 | [部署与演示](docs/operations.md) | 服务器部署、模型连接、演示与验证命令 |
 | [算法接入](docs/algorithms.md) | 六个环节怎样接入和替换算法 |
+| [基准与算法接入](docs/trajectory-benchmarks.md) | Who&When、AgentRx、HINTBench、ATBench与AttriGuard的用途 |
 | [数据管理](docs/data.md) | 数据格式、来源、标签和采集记录 |
 | [开源组件](docs/sources.md) | 来源、固定版本、使用方式和许可证 |
 | [架构资料核查](架构资料核查.md) | 白皮书与公开架构资料 |

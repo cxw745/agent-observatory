@@ -4,11 +4,13 @@ import { api, post, pretty, RecordData } from "../api";
 import { Badge, Empty, EventRow, JobResult, JsonView, Panel } from "../components";
 import { RelationshipGraph } from "../Graph";
 import { LiveTaskModal } from "./LiveTaskModal";
+import { SystemEvidence } from "./SystemEvidence";
 
 type Props = {
   runs: RecordData[];
   datasets: RecordData[];
   registry: RecordData;
+  modelConfigured: boolean;
   selected: string;
   setSelected: (id: string) => void;
   tick: number;
@@ -16,11 +18,13 @@ type Props = {
   fail: (message: string) => void;
 };
 
-export function Workspace({ runs, datasets, registry, selected, setSelected, tick, refresh, fail }: Props) {
+export function Workspace({ runs, datasets, registry, modelConfigured, selected, setSelected, tick, refresh, fail }: Props) {
   const [run, setRun] = useState<RecordData | null>(null);
   const [events, setEvents] = useState<RecordData>({ items: [], total: 0 });
   const [resources, setResources] = useState<RecordData | null>(null);
+  const [evidence, setEvidence] = useState<RecordData | null>(null);
   const [source, setSource] = useState("");
+  const [callId, setCallId] = useState("");
   const [offset, setOffset] = useState(0);
   const [stage, setStage] = useState("prepare");
   const [algorithm, setAlgorithm] = useState("normalize_filter");
@@ -31,28 +35,44 @@ export function Workspace({ runs, datasets, registry, selected, setSelected, tic
   const [query, setQuery] = useState("EACCES OR error OR failed");
   const [searchResults, setSearchResults] = useState<RecordData | null>(null);
 
-  async function load() {
+  async function load(signal: AbortSignal) {
     if (!selected) {
       setRun(null);
       setEvents({ items: [], total: 0 });
       setResources(null);
+      setEvidence(null);
       return;
     }
     const filters = new URLSearchParams({ limit: "100", offset: String(offset) });
     if (source) filters.set("source", source);
-    const [detail, records, memory] = await Promise.all([
-      api(`/runs/${selected}?compact=true`),
-      api(`/runs/${selected}/events?${filters}`),
-      api(`/runs/${selected}/resources`),
+    if (callId) filters.set("call_id", callId);
+    const [detail, records, memory, system] = await Promise.all([
+      api(`/runs/${selected}?compact=true`, { signal }),
+      api(`/runs/${selected}/events?${filters}`, { signal }),
+      api(`/runs/${selected}/resources`, { signal }),
+      api(`/runs/${selected}/system-evidence`, { signal }),
     ]);
+    if (signal.aborted) return;
     setRun(detail);
     setEvents(records);
     setResources(memory);
+    setEvidence(system);
   }
 
   useEffect(() => {
-    load().catch(error => fail(error.message));
-  }, [selected, source, offset, tick]);
+    const request = new AbortController();
+    load(request.signal).catch(error => {
+      if (!request.signal.aborted) fail(error.message);
+    });
+    return () => request.abort();
+  }, [selected, source, callId, offset, tick]);
+
+  function inspectSystemEvents(id: string) {
+    setSource("os");
+    setCallId(id);
+    setOffset(0);
+    document.getElementById("run-events")?.scrollIntoView({ block: "start" });
+  }
 
   const methods: RecordData[] = registry.algorithms.filter((item: RecordData) => item.stage === stage);
   const method = methods.find(item => item.id === algorithm);
@@ -71,7 +91,6 @@ export function Workspace({ runs, datasets, registry, selected, setSelected, tic
       await post(`/runs/${selected}/stages`, {
         stage, algorithm, params: JSON.parse(parameters), input_job_id: inputJob || null,
       });
-      await load();
       refresh();
     } catch (error) {
       fail((error as Error).message);
@@ -84,7 +103,6 @@ export function Workspace({ runs, datasets, registry, selected, setSelected, tic
     setBusy(true);
     try {
       await post(`/runs/${selected}/pipeline`, {});
-      await load();
       refresh();
     } catch (error) {
       fail((error as Error).message);
@@ -99,7 +117,7 @@ export function Workspace({ runs, datasets, registry, selected, setSelected, tic
       setSearchResults(await post(`/runs/${selected}/stages`, {
         stage: "retrieve", algorithm: "fts5_bm25", params: { query, limit: 20 },
       }));
-      await load();
+      refresh();
     } catch (error) {
       fail((error as Error).message);
     } finally {
@@ -125,7 +143,6 @@ export function Workspace({ runs, datasets, registry, selected, setSelected, tic
     setBusy(true);
     try {
       await post(`/runs/${selected}/observation`, {});
-      await load();
       refresh();
     } catch (error) {
       fail((error as Error).message);
@@ -153,6 +170,8 @@ export function Workspace({ runs, datasets, registry, selected, setSelected, tic
             onChange={event => {
               setSelected(event.target.value);
               setOffset(0);
+              setSource("");
+              setCallId("");
               setSearchResults(null);
             }}
           >
@@ -178,6 +197,9 @@ export function Workspace({ runs, datasets, registry, selected, setSelected, tic
                 {observation && (
                   <a className="button compact" href={observation.output.project_url} target="_blank" rel="noreferrer">打开Opik项目</a>
                 )}
+                {observation?.output.trace_url && <a className="button compact" href={observation.output.trace_url} target="_blank" rel="noreferrer">Opik 调用轨迹</a>}
+                {observation?.output.dataset_url && <a className="button compact" href={observation.output.dataset_url} target="_blank" rel="noreferrer">Opik 数据集</a>}
+                {observation?.output.experiment_url && <a className="button compact" href={observation.output.experiment_url} target="_blank" rel="noreferrer">Opik 实验结果</a>}
                 <a className="button compact" href={`/api/runs/${selected}/report`}><FileDown size={15} />报告</a>
                 {run.summary.report_created && <a className="button compact" href={`/api/runs/${selected}/artifacts/report.csv`}>下载统计 CSV</a>}
                 <a className="button compact" href={`/api/runs/${selected}/export`}><Download size={15} />原始记录</a>
@@ -211,6 +233,7 @@ export function Workspace({ runs, datasets, registry, selected, setSelected, tic
               <details><summary>任务结果与采集记录</summary><JsonView value={run.summary} /></details>
             )}
           </Panel>
+          <SystemEvidence evidence={evidence} onInspect={inspectSystemEvents} />
           <Panel title="进程内存" subtitle="Linux AgentSight 采样。RSS 峰值按进程统计，单位为 MiB。">
             {resources?.available ? (
               <details className="resource-table" open>
@@ -225,7 +248,8 @@ export function Workspace({ runs, datasets, registry, selected, setSelected, tic
           </Panel>
           <Panel
             title="六个处理环节" subtitle="每个环节独立运行，方法、参数、输入编号和输出均保留。"
-            actions={<button className="button primary" disabled={busy} onClick={pipeline}><Workflow size={16} />运行六个环节</button>}
+            actions={<button className="button primary" disabled={busy || !modelConfigured}
+              title={modelConfigured ? undefined : "服务器尚未配置 DeepSeek 凭据"} onClick={pipeline}><Workflow size={16} />运行六个环节</button>}
           >
             <div className="stage-grid">
               {Object.entries(registry.stages).map(([id, name], index) => (
@@ -257,12 +281,12 @@ export function Workspace({ runs, datasets, registry, selected, setSelected, tic
                   ))}
                 </select>
               </label>
-              <button className="button primary" disabled={busy} onClick={launch}><Play size={16} />运行所选方法</button>
+              <button className="button primary" disabled={busy || (method?.needs_model && !modelConfigured)} onClick={launch}><Play size={16} />运行所选方法</button>
             </div>
             {method && (
               <div className="method-description">
                 <p>{method.description}</p><span>版本：{method.version}</span>
-                {method.needs_model && <span>使用真实模型调用</span>}
+                {method.needs_model && <span>{modelConfigured ? "使用 DeepSeek 模型" : "服务器尚未配置 DeepSeek 凭据"}</span>}
                 <span>来源：{method.source.startsWith("http")
                   ? <a href={method.source} target="_blank" rel="noreferrer">查看开源实现</a>
                   : method.source}</span>
@@ -273,13 +297,14 @@ export function Workspace({ runs, datasets, registry, selected, setSelected, tic
               <textarea className="code-input" rows={5} value={parameters} onChange={event => setParameters(event.target.value)} />
             </details>
           </Panel>
-          <div className="workspace-columns">
+          <div className="workspace-columns" id="run-events">
             <Panel title="执行事件" subtitle="点击事件查看原文、关联编号和采集字段。">
               <div className="filters">
-                <select value={source} onChange={event => { setSource(event.target.value); setOffset(0); }}>
+                <select aria-label="事件来源" value={source} onChange={event => { setSource(event.target.value); setCallId(""); setOffset(0); }}>
                   <option value="">全部来源</option><option value="agent">Agent</option><option value="tool">工具</option>
                   <option value="os">操作系统</option><option value="model">模型请求与回答</option>
                 </select>
+                {callId && <button className="button compact" onClick={() => { setCallId(""); setOffset(0); }}>清除调用筛选</button>}
                 <span className="muted">{events.total.toLocaleString()} 条</span>
               </div>
               <div className="event-list">{events.items.map((event: RecordData) => <EventRow key={event.event_id} event={event} />)}</div>

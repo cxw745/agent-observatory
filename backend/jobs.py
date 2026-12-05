@@ -5,6 +5,7 @@ import traceback
 
 from backend.config import settings
 from backend.execution.capture import run_live
+from backend.model_catalog import select_model
 from backend.observation import publish_run
 from backend.stages import models, processing, response
 from backend.stages.registry import Context, algorithms
@@ -64,4 +65,6 @@ class JobWorker:
                 raise ValueError("输入结果必须来自同一次执行中的已完成环节")
             event_ids = previous["output"]["event_ids"]
         validated = algorithm.parameter_model.model_validate({**defaults, **params}).model_dump()
+        if algorithm.needs_model:
+            select_model()
         return self.store.create_job(run_id, stage, algorithm_id, validated, event_ids)

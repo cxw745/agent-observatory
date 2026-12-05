@@ -4,7 +4,7 @@ import path from "node:path";
 test("公开数据、案例回放、六环节与来源页面使用真实后端", async ({ page, request }) => {
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "执行观测与故障诊断", exact: true })).toBeVisible();
-  await expect(page.locator(".environment").getByText("11", { exact: true })).toBeVisible();
+  await expect(page.locator(".environment").getByText("12", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "数据集管理", exact: true }).click();
   await page.getByLabel("审计方向").selectOption("reliability");
   await expect(page.locator(".dataset-card").first()).toBeVisible();
@@ -29,7 +29,7 @@ test("公开数据、案例回放、六环节与来源页面使用真实后端",
   await expect(page.locator(".job-result").first().getByText("成功", { exact: true })).toBeVisible({ timeout: 10000 });
   await page.getByRole("button", { name: "方法与来源", exact: true }).click();
   await expect(page.getByRole("heading", { name: "方法与开源来源" })).toBeVisible();
-  await expect(page.locator(".method-card")).toHaveCount(11);
+  await expect(page.locator(".method-card")).toHaveCount(12);
 });
 
 test("真实CSV文件可以从页面导入", async ({ page }) => {

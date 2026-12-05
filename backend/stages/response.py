@@ -2,6 +2,7 @@ import stat
 from uuid import uuid4
 
 from backend.datasets import replay_case
+from backend.model_catalog import select_model
 from backend.schemas import ReviewParameters
 from backend.stages.registry import Context, register
 from backend.store import encode, now
@@ -29,9 +30,11 @@ async def retry_task(context: Context, params: dict):
         run = replay_case(context.store, previous["case_id"])
         result = {"next_run_id": run["id"], "mode": "replay"}
     else:
+        model = select_model()
         run = context.store.add_run(previous["title"], "live", previous["task"],
-                                    {**previous["config"], "parent_run_id": previous["id"]})
-        job = context.store.create_job(run["id"], "execute", run["config"].get("agent_strategy", "magentic_one"), {}, [])
+                                    {**previous["config"], "parent_run_id": previous["id"],
+                                     "model_id": model.id, "model": model.name, "agent_strategy": "single"})
+        job = context.store.create_job(run["id"], "execute", "single", {}, [])
         result = {"next_run_id": run["id"], "next_job_id": job["id"], "mode": "live"}
     return record_action(context, "retry_task", result)
 
@@ -41,12 +44,15 @@ async def retry_task(context: Context, params: dict):
 async def restore_file_access(context: Context, params: dict):
     if context.run["mode"] != "live":
         raise ValueError("此操作需要现场任务")
+    model = select_model()
     path = context.store.directory / "runs" / context.run["id"] / "input.csv"
     before = stat.S_IMODE(path.stat().st_mode)
     path.chmod(0o600)
     after = stat.S_IMODE(path.stat().st_mode)
     run = context.store.add_run(context.run["title"], "live", context.run["task"],
-                                {**context.run["config"], "scenario": "normal", "parent_run_id": context.run["id"], "response": "restore_file_access"})
-    job = context.store.create_job(run["id"], "execute", run["config"].get("agent_strategy", "magentic_one"), {}, [])
+                                {**context.run["config"], "scenario": "normal", "parent_run_id": context.run["id"],
+                                 "response": "restore_file_access", "model_id": model.id, "model": model.name,
+                                 "agent_strategy": "single"})
+    job = context.store.create_job(run["id"], "execute", "single", {}, [])
     return record_action(context, "restore_file_access", {"path": str(path), "before_mode": oct(before), "after_mode": oct(after),
                                                           "next_run_id": run["id"], "next_job_id": job["id"]})

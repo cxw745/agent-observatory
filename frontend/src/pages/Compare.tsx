@@ -5,6 +5,7 @@ import { Badge, Empty, JsonView, Panel } from "../components";
 
 type Props = {
   runs: RecordData[];
+  modelConfigured: boolean;
   selected: string;
   setSelected: (id: string) => void;
   tick: number;
@@ -16,7 +17,7 @@ const stages = {
   associate: "跨层关联", retrieve: "证据检索", respond: "响应处置",
 };
 
-export function Compare({ runs, selected, setSelected, tick, fail }: Props) {
+export function Compare({ runs, modelConfigured, selected, setSelected, tick, fail }: Props) {
   const [results, setResults] = useState<RecordData[]>([]);
   const [stage, setStage] = useState("diagnose");
   const [busy, setBusy] = useState(false);
@@ -48,7 +49,8 @@ export function Compare({ runs, selected, setSelected, tick, fail }: Props) {
           <span className="eyebrow">METHOD COMPARISON</span><h1>算法结果比较</h1>
           <p>同一次执行、明确的输入范围和独立保存的原始结果。</p>
         </div>
-        <button className="button primary" onClick={compare} disabled={!selected || busy}>
+        <button className="button primary" onClick={compare} disabled={!selected || busy || !modelConfigured}
+          title={modelConfigured ? undefined : "服务器尚未配置 DeepSeek 凭据"}>
           <Play size={16} />运行两项诊断基线
         </button>
       </div>

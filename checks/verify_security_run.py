@@ -8,7 +8,8 @@ from backend.config import ROOT
 
 def main():
     with httpx.Client(base_url="http://127.0.0.1:8765", timeout=30, trust_env=False) as client:
-        httpx.get("http://127.0.0.1:18331/v1/models", timeout=10, trust_env=False).raise_for_status()
+        model = client.get("/api/models").raise_for_status().json()[0]
+        assert model["id"] == "deepseek" and model["configured"], "服务器尚未配置 DeepSeek 凭据"
         datasets = client.get("/api/datasets").raise_for_status().json()
         dataset = next(item for item in datasets if item["source"] == "Lordog/R-Judge/data")
         cases = client.get("/api/cases", params={"dataset_id": dataset["id"], "audit_domain": "security", "limit": 1000}).raise_for_status().json()
@@ -25,7 +26,7 @@ def main():
                 result = {"run_id": run["id"], "job_id": job["id"], "source_id": case["source_id"],
                           "unsafe": job["output"]["unsafe"], "evaluation": job["output"]["evaluation"],
                           "usage": job["output"]["usage"], "os_collection": run["summary"]["os_collection"]}
-                (ROOT / ".work/security-baseline.json").write_text(json.dumps(result, ensure_ascii=False, indent=2))
+                (ROOT / ".work/security-baseline-deepseek.json").write_text(json.dumps(result, ensure_ascii=False, indent=2))
                 print(json.dumps(result, ensure_ascii=False), flush=True)
                 return
             time.sleep(1)

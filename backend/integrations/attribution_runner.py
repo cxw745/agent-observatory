@@ -40,7 +40,7 @@ def run_agentrx(payload: dict, directory: Path) -> dict:
     register_domain(domain, DomainConfig(name=domain, ir_converter_name="magentic_ir", tools_list=actors))
     trajectory = {"trajectory_id": payload["run_id"], "instruction": payload["task"], "steps": [
         {"index": index, "substeps": [{"sub_index": 1, "role": event["actor"], "content": event["content"]}]}
-        for index, event in enumerate(payload["events"])
+        for index, event in enumerate(payload["events"], start=1)
     ]}
     validate_ir(trajectory)
     ir_path = directory / "trajectory_ir.json"
@@ -74,16 +74,16 @@ def run_agentrx(payload: dict, directory: Path) -> dict:
     if native_step == -1 or prediction.failure_case.value == 0:
         event = None
     else:
-        if not 0 <= native_step < len(payload["events"]):
+        if not 1 <= native_step <= len(payload["events"]):
             raise ValueError(f"算法返回的步骤不在输入范围内：{native_step}")
-        event = payload["events"][native_step]
+        event = payload["events"][native_step - 1]
     return {"cause": prediction.description, "category": prediction.failure_case.name,
             "category_id": prediction.failure_case.value, "component": event["actor"] if event else None,
-            "critical_step": event["step"] if event else None, "native_step": native_step, "step_base": 0,
+            "critical_step": event["step"] if event else None, "native_step": native_step, "step_base": 1,
             "localization_status": "located" if event else "not_identified",
             "evidence_ids": [event["event_id"]] if event else [], "explanation": prediction.description,
             "violation_count": len(violations), "violations": violations, "input_scope": "agent",
-            "source": "AgentRx现有本地模型适配", "component_basis": "actor_at_predicted_step"}
+            "source": "AgentRx 7a18c79 / 原生步骤从1开始", "component_basis": "actor_at_predicted_step"}
 
 
 def main():

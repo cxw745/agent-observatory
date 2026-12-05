@@ -37,7 +37,7 @@ async def execute_task(context: Context, params: dict) -> dict:
     tools = TaskTools(context.store, run_id, directory, reference_url)
     model = OpenAIChatCompletionClient(
         model=model_for_run(context.run).name, base_url=context.model_base_url, api_key="local", timeout=None, max_retries=0,
-        model_info={"vision": False, "function_calling": True, "json_output": True, "family": "unknown", "structured_output": True},
+        model_info={"vision": False, "function_calling": True, "json_output": True, "family": "unknown", "structured_output": False},
     )
     analyst = AssistantAgent("DataAgent", model_client=model,
                              tools=[tools.inspect_table, tools.count_groups, tools.check_reference_service],

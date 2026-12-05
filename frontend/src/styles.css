@@ -74,6 +74,8 @@ textarea { resize: vertical; }
   font-size: .9rem;
 }
 .sidebar nav button:hover { background: #1e3250; }
+.native-observation-link { display: flex; align-items: center; gap: 12px; padding: 13px 16px; margin-top: 8px; color: #b8c8dc; border-radius: 7px; font-size: .9rem; }
+.native-observation-link:hover { background: #1e3250; color: white; }
 .sidebar nav button.active { background: #2b4771; color: white; box-shadow: inset 3px 0 #88adff; }
 .sidebar-footer { margin-top: auto; border-top: 1px solid #2b3d58; padding: 20px 8px 0; display: flex; align-items: center; gap: 12px; }
 .sidebar-footer strong { font-size: .875rem; color: #d7e2f0; }
@@ -225,6 +227,13 @@ summary { cursor: pointer; color: #637c9c; padding: 9px 0; }
 .run-summary p { margin: 0; overflow-wrap: anywhere; }
 .run-summary td { padding: 6px 8px; }
 .resource-table .table-wrap { margin: 10px 0 0; }
+.capture-flow { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; list-style: none; padding: 0; margin: 0 22px 14px; }
+.capture-flow li { display: grid; gap: 4px; border-left: 3px solid #7795bd; padding: 10px 11px; background: #f4f7fb; }
+.capture-flow span { color: #52647d; font-size: .82rem; }
+.capture-table code { overflow-wrap: anywhere; }
+.method-architecture { display: grid; grid-template-columns: minmax(88px, auto) minmax(0, 1fr); gap: 8px 18px; margin: 0 22px 20px; }
+.method-architecture dt { font-weight: 600; }
+.method-architecture dd { margin: 0; color: #52647d; }
 .event-list { max-height: 820px; overflow: auto; }
 .event { border-top: 1px solid #edf1f6; }
 .event-toggle { background: white; border: 0; padding: 12px 18px; display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; }
@@ -310,6 +319,7 @@ summary { cursor: pointer; color: #637c9c; padding: 9px 0; }
   .brand > span:last-child, .nav-caption, .sidebar nav span, .sidebar-footer { display: none; }
   .sidebar nav { margin-top: 30px; }
   .sidebar nav button { padding: 14px; justify-content: center; }
+  .native-observation-link { padding: 14px; justify-content: center; }
   .app-main { margin-left: 70px; }
   .topbar { padding: 0 14px; height: 58px; }
   .breadcrumb { font-size: .8rem; gap: 8px; }

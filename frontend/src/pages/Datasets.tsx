@@ -24,19 +24,22 @@ export function Datasets({ datasets, registry, onRun, refresh, fail }: Props) {
   const [labels, setLabels] = useState("");
   const [upload, setUpload] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [revision, setRevision] = useState(0);
 
-  async function load() {
+  useEffect(() => {
+    const request = new AbortController();
     const parameters = new URLSearchParams({ limit: "30", offset: String(offset) });
     if (dataset) parameters.set("dataset_id", dataset);
     if (domain) parameters.set("audit_domain", domain);
     if (query) parameters.set("search", query);
     if (outcome) parameters.set("outcome", outcome);
-    setCases(await api(`/cases?${parameters}`));
-  }
-
-  useEffect(() => {
-    load().catch(error => fail(error.message));
-  }, [dataset, domain, query, outcome, offset, datasets.length]);
+    api(`/cases?${parameters}`, { signal: request.signal }).then(records => {
+      if (!request.signal.aborted) setCases(records);
+    }).catch(error => {
+      if (!request.signal.aborted) fail(error.message);
+    });
+    return () => request.abort();
+  }, [dataset, domain, query, outcome, offset, datasets.length, revision]);
 
   async function inspect(id: string) {
     const record = await api(`/cases/${id}`);
@@ -71,7 +74,7 @@ export function Datasets({ datasets, registry, onRun, refresh, fail }: Props) {
         }),
       });
       setSelected(updated);
-      await load();
+      setRevision(value => value + 1);
       refresh();
     } catch (error) {
       fail((error as Error).message);

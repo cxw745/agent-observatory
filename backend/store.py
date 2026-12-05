@@ -220,14 +220,41 @@ class Store:
             rows = db.execute("SELECT data FROM events WHERE run_id=? ORDER BY seq", (run_id,)).fetchall()
         return [Event.model_validate_json(row[0]) for row in rows]
 
-    def event_page(self, run_id: str, source: str | None, limit: int, offset: int) -> dict:
-        condition = "run_id=? AND source=?" if source else "run_id=?"
-        parameters = [run_id, source] if source else [run_id]
+    def event_page(self, run_id: str, source: str | None, limit: int, offset: int, call_id: str | None = None) -> dict:
+        clauses = ["run_id=?"]
+        parameters = [run_id]
+        if source:
+            clauses.append("source=?")
+            parameters.append(source)
+        if call_id:
+            clauses.append("json_extract(data, '$.call_id')=?")
+            parameters.append(call_id)
+        condition = " AND ".join(clauses)
         with self.connect() as db:
             total = db.execute(f"SELECT COUNT(*) FROM events WHERE {condition}", parameters).fetchone()[0]
             rows = db.execute(f"SELECT data FROM events WHERE {condition} ORDER BY seq LIMIT ? OFFSET ?",
                               [*parameters, limit, offset]).fetchall()
         return {"total": total, "items": [json.loads(row[0]) for row in rows]}
+
+    def system_evidence(self, run_id: str) -> dict:
+        with self.connect() as db:
+            samples = db.execute("""
+                SELECT json_extract(data, '$.call_id') AS call_id, COUNT(*) AS event_count,
+                       COUNT(DISTINCT json_extract(data, '$.pid')) AS process_count,
+                       MIN(json_extract(data, '$.timestamp')) AS first_at,
+                       MAX(json_extract(data, '$.timestamp')) AS last_at,
+                       MIN(json_extract(data, '$.raw_ref')) AS raw_ref,
+                       SUM(json_extract(data, '$.payload.errno') IS NOT NULL) AS error_count
+                FROM events WHERE run_id=? AND source='os'
+                GROUP BY call_id ORDER BY MIN(seq)
+            """, (run_id,)).fetchall()
+            tools = db.execute("""
+                SELECT actor, json_extract(data, '$.call_id') AS call_id, json_extract(data, '$.step') AS step
+                FROM events WHERE run_id=? AND source='tool' AND kind='tool_call' ORDER BY seq
+            """, (run_id,)).fetchall()
+        calls = {tool["call_id"]: dict(tool) for tool in tools}
+        groups = [{**dict(sample), **calls.get(sample["call_id"], {})} for sample in samples]
+        return {"event_count": sum(group["event_count"] for group in groups), "captures": groups}
 
     def search(self, run_id: str, query: str, limit=20, event_ids: list[str] | None = None):
         if event_ids == []:

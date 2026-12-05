@@ -15,6 +15,7 @@ test("评价任务目录可以浏览且没有回放入口", async ({ page }) => 
 test("安全案例分类、真实回放与Opik入口", async ({ page, request, context }) => {
   await page.goto("/#page=datasets");
   await expect(page.getByLabel("审计方向")).toHaveValue("security");
+  await expect(page.getByRole("link", { name: "Opik 原生观测" })).toBeVisible();
   await expect(page.getByRole("button", { name: /R-Judge · 作者原始安全数据/ })).toBeVisible();
   await expect(page.getByRole("button", { name: /Who&When · Hand-Crafted/ })).toHaveCount(0);
   await page.getByLabel("审计方向").selectOption("reliability");
@@ -34,9 +35,24 @@ test("安全案例分类、真实回放与Opik入口", async ({ page, request, c
   await page.getByRole("button", { name: "运行所选方法", exact: true }).click();
   const link = page.getByRole("link", { name: "打开Opik项目", exact: true });
   await expect(link).toBeVisible({ timeout: 60000 });
+  await expect(page.getByRole("link", { name: "Opik 调用轨迹" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Opik 数据集" })).toBeVisible();
   expect(await link.getAttribute("href")).toContain("127.0.0.1:18766");
   const opened = context.waitForEvent("page");
   await link.click();
   const observationPage = await opened;
   await expect(observationPage.locator("body")).toContainText("agent-observatory", { timeout: 30000 });
+  const datasetOpened = context.waitForEvent("page");
+  await page.getByRole("link", { name: "Opik 数据集" }).click();
+  await expect((await datasetOpened).locator("body")).toContainText("R-Judge", { timeout: 30000 });
+});
+
+test("在 Opik 原生页面打开已有归因实验", async ({ page, context }) => {
+  await page.goto("/#page=workspace&run=7ad8cbb8bb2b4f7da2a7d6483bfc0b76");
+  const entry = page.getByRole("link", { name: "Opik 实验结果" });
+  await expect(entry).toBeVisible();
+  const opened = context.waitForEvent("page");
+  await entry.click();
+  const experiment = await opened;
+  await expect(experiment.locator("body")).toContainText("who_all", { timeout: 30000 });
 });

@@ -18,7 +18,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--base-url", default="http://127.0.0.1:18765")
     parser.add_argument("--scenario", default="normal")
-    parser.add_argument("--agent-strategy", choices=["single", "magentic_one"], default="magentic_one")
+    parser.add_argument("--agent-strategy", choices=["single"], default="single")
     parser.add_argument("--verify-artifacts", action="store_true")
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--restore", action="store_true")

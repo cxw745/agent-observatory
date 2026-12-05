@@ -16,7 +16,7 @@ from fastapi.staticfiles import StaticFiles
 from backend.config import ROOT, settings
 from backend.datasets import import_dataset, read_replay_source, replay_case, replay_record
 from backend.jobs import JobWorker
-from backend.model_catalog import model_endpoints, model_for_run, select_model
+from backend.model_catalog import deepseek, model_for_run, select_model
 from backend.schemas import ArchiveRequest, BatchRequest, CaseUpdate, DatasetImport, Event, RunCreate, StageRequest
 from backend.stages.registry import STAGES, algorithms
 from backend.store import Store, encode, now
@@ -57,7 +57,9 @@ async def conflicting_record(request: Request, error: sqlite3.IntegrityError):
 
 @app.get("/api/health")
 async def health():
-    return {"status": "ok", "host": socket.gethostname(), "model": settings.model_name, "database": str(store.database),
+    model = deepseek()
+    return {"status": "ok", "host": socket.gethostname(), "model": model.name if model.configured else "DeepSeek 待配置",
+            "model_configured": model.configured, "database": str(store.database),
             "collector": "agentsight+strace" if settings.agentsight_binary else "strace",
             "algorithms": len(algorithms),
             "observation": {"enabled": bool(settings.opik_url), "url": settings.opik_public_url,
@@ -71,7 +73,7 @@ async def overview():
 
 @app.get("/api/models")
 async def models():
-    return [endpoint.public() for endpoint in model_endpoints().values()]
+    return [deepseek().public()]
 
 
 @app.get("/api/algorithms")
@@ -130,6 +132,8 @@ async def create_run(body: RunCreate):
             raise ValueError("案例回放需要选择案例")
         return await asyncio.to_thread(replay_case, store, body.case_id)
     model = select_model(body.model_id)
+    if body.agent_strategy != "single":
+        raise ValueError("当前 DeepSeek 现场执行支持单 Agent")
     source_path = settings.data_dir / "imports/iris.csv"
     source_name = "UCI Iris"
     if body.case_id:
@@ -204,8 +208,14 @@ async def report_artifact(run_id: str):
 
 
 @app.get("/api/runs/{run_id}/events")
-async def events(run_id: str, source: str | None = None, limit: int = 200, offset: int = 0):
-    return store.event_page(run_id, source, limit, offset)
+async def events(run_id: str, source: str | None = None, limit: int = 200, offset: int = 0, call_id: str | None = None):
+    return store.event_page(run_id, source, limit, offset, call_id)
+
+
+@app.get("/api/runs/{run_id}/system-evidence")
+def system_evidence(run_id: str):
+    run = store.get("runs", run_id)
+    return {"mode": run["mode"], **store.system_evidence(run_id)}
 
 
 @app.post("/api/runs/{run_id}/stages")
@@ -217,6 +227,7 @@ async def start_stage(run_id: str, body: StageRequest):
 @app.post("/api/runs/{run_id}/pipeline")
 async def start_pipeline(run_id: str):
     run = store.get("runs", run_id)
+    select_model()
     case = store.get("cases", run["case_id"]) if run["case_id"] else None
     safety_case = case is not None and "unsafe" in case["labels"]
     methods = [("prepare", "normalize_filter"), ("associate", "identity_graph"), ("risk", "system_rules"),
@@ -303,6 +314,8 @@ async def create_batch(body: BatchRequest):
     if algorithm.stage != body.stage:
         raise ValueError("所选方法与处理环节不一致")
     algorithm.parameter_model.model_validate({**algorithm.parameters, **body.params})
+    if algorithm.needs_model:
+        select_model()
     sources = [read_replay_source(store, case_id) for case_id in body.case_ids]
     jobs = []
     for case, dataset in sources:
@@ -350,11 +363,10 @@ async def model_gateway(run_id: str, job_id: str, request: Request):
     job = store.get("jobs", job_id)
     if job["run_id"] != run_id:
         raise ValueError("模型调用与任务编号不一致")
-    endpoint = model_for_run(store.get("runs", run_id))
+    endpoint = model_for_run(store.get("runs", run_id)) if job["stage"] == "execute" else select_model()
     incoming = await request.json()
-    body = {**incoming, "model": endpoint.name, "stream": False}
-    if endpoint.provider == "vllm":
-        body["chat_template_kwargs"] = {"enable_thinking": False}
+    body = {key: value for key, value in incoming.items() if key not in {"chat_template_kwargs", "repetition_penalty"}}
+    body.update(model=endpoint.name, stream=False, thinking={"type": "disabled"})
     body.setdefault("max_tokens", settings.model_max_tokens)
     purpose = "execution" if job["stage"] == "execute" else "analysis"
     call_id = uuid4().hex

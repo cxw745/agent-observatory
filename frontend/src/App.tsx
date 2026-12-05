@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Activity, Boxes, Database, GitCompareArrows, LayoutDashboard, RefreshCw, ScrollText, Workflow, X } from "lucide-react";
+import { Activity, Boxes, Database, ExternalLink, GitCompareArrows, LayoutDashboard, RefreshCw, ScrollText, Workflow, X } from "lucide-react";
 import { api, RecordData } from "./api";
 import { Datasets } from "./pages/Datasets";
 import { Workspace } from "./pages/Workspace";
@@ -87,6 +87,11 @@ export default function App() {
               </button>)}
             </div>
           ))}
+          {health?.observation?.enabled && (
+            <a className="native-observation-link" href={health.observation.url} target="_blank" rel="noreferrer" aria-label="Opik 原生观测">
+              <ExternalLink size={19} /><span>Opik 原生观测</span>
+            </a>
+          )}
         </nav>
         <div className="sidebar-footer">
           <span className="project-mark">AO</span>
@@ -120,14 +125,17 @@ export default function App() {
           {page === "workspace" && (
             <Workspace
               runs={runs} datasets={datasets} registry={registry}
+              modelConfigured={Boolean(health?.model_configured)}
               selected={selected} setSelected={setSelected} tick={tick}
               refresh={reload} fail={setError}
             />
           )}
           {page === "compare" && (
-            <Compare runs={runs} selected={selected} setSelected={setSelected} tick={tick} fail={setError} />
+            <Compare runs={runs} selected={selected} setSelected={setSelected} tick={tick} fail={setError}
+              modelConfigured={Boolean(health?.model_configured)} />
           )}
-          {page === "methods" && <Methods registry={registry} />}
+          {page === "methods" && <Methods registry={registry}
+            liveRun={runs.find(run => run.mode === "live" && run.outcome === "succeeded")} onRun={openRun} />}
         </main>
         <footer className="page-footer"><ScrollText size={14} />数据来源、运行状态与错误均保留原始记录。</footer>
       </div>

@@ -6,15 +6,13 @@
 
 当前实验部署目录为`/home/ubuntu/agent-observatory`，服务名称为`cxw-agent-observatory.service`，HTTP服务绑定`127.0.0.1:8765`。
 
-模型使用A40-123已有的Qwen3-14B服务。`cxw-745`到该模型的直接访问未通过，实验使用本机SSH转发连接。运行时需要保持连接程序运行。
-
-后续需要建立服务器独立可用的模型连接，并检查本地断开后任务仍可运行。当前不能将系统描述为已经完全独立于本地电脑。
+模型请求由cxw-745直接发送给DeepSeek。SSH转发用于在本机访问页面。
 
 ```bash
 bash scripts/start_bridges.sh
 ```
 
-该程序使用本机配置中的`cxw-745`和`A40-123`连接名称。启动后访问`http://127.0.0.1:18765`。本机18331端口用于模型中转，18765端口用于平台访问；服务器18331端口接收模型转发。
+该程序使用本机配置中的`cxw-745`连接名称。启动后访问`http://127.0.0.1:18765`或`http://127.0.0.1:18766`。
 
 ## 安装服务
 
@@ -38,9 +36,9 @@ sudo systemctl enable --now cxw-agent-observatory.service
 
 ## 演示步骤
 
-在工作台选择「现场任务」，选择 CSV、执行模型和执行方式。单 Agent 执行表格任务；Magentic-One 提供多 Agent 协作。结果页可以直接下载统计 CSV 并查看进程内存。
+在工作台选择「现场任务」，选择 CSV 和执行模型。当前由单 Agent 执行表格任务，结果页可以下载统计 CSV 并查看进程内存。
 
-模型目录由服务器配置。A40-121 的三个模型需要分别填写可访问的 OpenAI 兼容地址和 `/v1/models` 返回的精确模型编号。DeepSeek 从服务器的 `OBS_DEEPSEEK_API_KEY` 读取凭据。未配置的选项会保持不可选，模型目录响应只返回名称和配置状态。
+DeepSeek 从服务器的 `OBS_DEEPSEEK_API_KEY` 读取凭据，默认使用 `deepseek-flash`。配置后重启服务。未配置时，历史回放和不需要模型的方法仍可使用。
 
 安全演示按[安全演示说明](security-demo.md)进行。以下Who&When与Iris步骤用于可靠性诊断和采集功能检查。
 

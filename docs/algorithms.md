@@ -8,7 +8,7 @@
 | `associate` | Agent、工具与系统事件 | `identity_graph` | 关系图、关联依据和未关联数量 |
 | `risk` | 执行记录 | `system_rules`、`rjudge_two_pass` | 异常或风险、证据和解释 |
 | `retrieve` | 查询、事件范围和数量限制 | `fts5_bm25` | 相关事件编号、得分和片段 |
-| `diagnose` | 任务要求、选定执行记录 | `who_all`、`who_stepwise`、`agentrx` | 原因、组件、步骤、证据编号和评价 |
+| `diagnose` | 任务要求、选定执行记录 | `who_all`、`who_stepwise`、`who_binary`、`agentrx` | 原因、组件、步骤、证据编号和评价 |
 | `respond` | 执行记录、用户选择 | `manual_review`、`retry_task`、`restore_file_access` | 操作编号、实际变化和后续执行编号 |
 
 Who&When与AgentRx当前使用Agent消息及工具记录，输出标记`input_scope=agent`。系统事件已采集并可供自定义算法读取，当前这两项基线没有自动加入全部系统事件。

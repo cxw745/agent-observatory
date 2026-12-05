@@ -1,9 +1,10 @@
 import json
 from collections import Counter, defaultdict, deque
 from datetime import datetime
+from urllib.parse import quote, urlsplit, urlunsplit
 
 from opik import Opik
-from opik.url_helpers import get_project_url_by_id, get_project_url_by_trace_id
+from opik.url_helpers import get_dataset_url_by_id, get_experiment_url_by_id, get_project_url_by_id, get_project_url_by_trace_id
 
 from backend.config import settings
 from backend.store import Store, encode, now
@@ -111,7 +112,8 @@ class ObservationPublisher:
                                if job["stage"] == "execute" and job["id"] in job_spans), None)
         tool_count = self.publish_tools(trace_id, events, execution_span, run["mode"])
         model_count = self.publish_models(trace_id, events, job_spans)
-        experiment_count = self.publish_experiments(run, jobs, case) if case else 0
+        model_by_job = {event.payload["job_id"]: event.actor for event in events if event.kind == "model_request"}
+        experiment_ids = self.publish_experiments(run, jobs, case, model_by_job) if case else []
         if not self.client.flush(timeout=60):
             raise TimeoutError("Opik记录发送未在60秒内完成")
         self.client.rest_client.traces.update_trace(id=trace_id, project_name=settings.opik_project, **trace_data)
@@ -119,16 +121,25 @@ class ObservationPublisher:
         if remote.metadata["source_run_id"] != run_id:
             raise ValueError("Opik读回的执行编号与原始记录不一致")
         workspace = self.client.rest_client.check.get_workspace_name().workspace_name
+        base_url = settings.opik_public_url
+        dataset_url = get_dataset_url_by_id(base_url, workspace, remote.project_id, case["dataset_id"]) if case else None
+        experiment_url = None
+        if experiment_ids:
+            comparison = urlsplit(get_experiment_url_by_id(case["dataset_id"], experiment_ids[0], base_url, workspace))
+            selection = quote(json.dumps(experiment_ids, separators=(",", ":")))
+            experiment_url = urlunsplit(comparison._replace(query=f"experiments={selection}"))
         result = {
             "trace_id": trace_id,
             "project_url": get_project_url_by_id(settings.opik_public_url, remote.project_id, workspace),
             "trace_url": get_project_url_by_trace_id(trace_id, settings.opik_public_url.rstrip("/") + "/api/"),
+            "dataset_url": dataset_url,
+            "experiment_url": experiment_url,
             "evidence_url": evidence_url,
             "source_counts": source_counts,
             "job_spans": len(job_spans),
             "tool_spans": tool_count,
             "model_spans": model_count,
-            "experiments": experiment_count,
+            "experiments": len(experiment_ids),
             "case": case,
             "verified_at": now(),
         }
@@ -228,17 +239,17 @@ class ObservationPublisher:
                 count += 1
         return count
 
-    def publish_experiments(self, run: dict, jobs: list[dict], case: dict) -> int:
-        count = 0
+    def publish_experiments(self, run: dict, jobs: list[dict], case: dict, model_by_job: dict[str, str]) -> list[str]:
+        experiment_ids = []
         for job in jobs:
             if job["state"] != "succeeded" or job["stage"] not in {"diagnose", "risk"}:
                 continue
             published = self.link("experiment_result", job["id"])
             if published["metadata"]:
-                count += 1
+                experiment_ids.append(published["metadata"]["experiment_id"])
                 continue
             evaluation = job["output"].get("evaluation", {})
-            model_name = run["config"].get("model", settings.model_name)
+            model_name = model_by_job.get(job["id"], "rules")
             scores = [{"name": key, "value": float(evaluation[key]), "source": "sdk"}
                       for key in ["step_correct", "component_correct", "step_within_one", "correct"]
                       if key in evaluation]
@@ -268,5 +279,5 @@ class ObservationPublisher:
                 items=[item],
             )
             self.update_link("experiment_result", job["id"], {"experiment_id": experiment_id, "published_at": now()})
-            count += 1
-        return count
+            experiment_ids.append(experiment_id)
+        return list(dict.fromkeys(experiment_ids))

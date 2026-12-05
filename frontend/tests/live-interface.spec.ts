@@ -5,13 +5,15 @@ const runId = process.env.VERIFIED_LIVE_RUN_ID ?? "9ca781912db547b59d4ffd5a07f8d
 test("真实运行展示报告、内存和模型选择", async ({ page }) => {
   await page.goto(`/#page=workspace&run=${runId}`);
   await expect(page.getByRole("heading", { name: "任务输入", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "操作系统采集链路", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "查看系统事件", exact: true }).first().click();
+  await expect(page.getByLabel("事件来源")).toHaveValue("os");
+  await expect(page.locator(".event-os").first()).toBeVisible();
   await expect(page.getByRole("heading", { name: "进程内存", exact: true })).toBeVisible();
   await expect(page.getByRole("columnheader", { name: "RSS 峰值" })).toBeVisible();
   await expect(page.getByRole("link", { name: "下载统计 CSV" })).toBeVisible();
   await page.getByRole("button", { name: "现场任务", exact: true }).click();
   const model = page.getByRole("combobox", { name: "执行模型" });
-  await expect(model).toHaveValue("default");
   await expect(model.locator('option[value="deepseek"]')).toHaveCount(1);
-  await expect(model.locator('option[value="a40-121-14b"]')).toHaveCount(1);
-  await expect(page.getByRole("combobox", { name: "执行方式" })).toHaveValue("single");
+  await expect(model.locator("option")).toHaveCount(1);
 });

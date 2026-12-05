@@ -8,7 +8,7 @@ from pathlib import Path
 from openai import AsyncOpenAI
 
 from backend.config import ROOT, settings
-from backend.model_catalog import model_for_run
+from backend.model_catalog import select_model
 from backend.stages.registry import Context, register
 
 
@@ -24,7 +24,7 @@ async def attribution(context: Context, params: dict) -> dict:
                "events": [event.model_dump() for event in events]}
     input_path = context.directory / "input.json"
     output_path = context.directory / "result.json"
-    model_name = model_for_run(context.run).name
+    model_name = select_model().name
     input_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2))
     environment = {**os.environ, "OPENAI_API_BASE": context.model_base_url, "OPENAI_API_KEY": "local",
                    "AGENT_VERIFY_LOCAL_BASE_URL": context.model_base_url, "AGENT_VERIFY_ENDPOINT": context.model_base_url,
@@ -49,12 +49,17 @@ def evaluate(context: Context, result: dict) -> dict:
     if context.run["case_id"] is None:
         return {"available": False, "reason": "现场任务尚未提供人工定位标签"}
     labels = context.store.get("cases", context.run["case_id"])["labels"]
-    metrics = {"available": True, "label_source": context.run["case_id"]}
-    if "critical_step" in labels:
-        metrics["expected_step"] = labels["critical_step"]
-        metrics["step_correct"] = result["critical_step"] == labels["critical_step"]
-        metrics["step_within_one"] = result["critical_step"] is not None and abs(result["critical_step"] - labels["critical_step"]) <= 1
+    metrics = {"available": False, "label_source": context.run["case_id"]}
+    expected = labels.get("critical_step")
+    if "source_step_number" in labels and labels["source_step_number"] > 0:
+        expected = labels["source_step_number"] - 1
+    if expected is not None:
+        metrics["available"] = True
+        metrics["expected_step"] = expected
+        metrics["step_correct"] = result["critical_step"] == expected
+        metrics["step_within_one"] = result["critical_step"] is not None and abs(result["critical_step"] - expected) <= 1
     if "component" in labels:
+        metrics["available"] = True
         metrics["expected_component"] = labels["component"]
         metrics["component_correct"] = result["component"] == labels["component"]
     return metrics
@@ -64,8 +69,10 @@ register(id="who_all", stage="diagnose", name="Who&When All-at-Once", descriptio
          version="ag2tracer 0.1.1", source="https://github.com/ag2ai/Agents_Failure_Attribution", needs_model=True)(attribution)
 register(id="who_stepwise", stage="diagnose", name="Who&When Step-by-Step", description="调用作者ag2tracer包，按步骤评价。",
          version="ag2tracer 0.1.1", source="https://github.com/ag2ai/Agents_Failure_Attribution", needs_model=True)(attribution)
+register(id="who_binary", stage="diagnose", name="Who&When Binary Search", description="调用作者ag2tracer包，用二分查找定位步骤。",
+         version="ag2tracer 0.1.1", source="https://github.com/ag2ai/Agents_Failure_Attribution", needs_model=True)(attribution)
 register(id="agentrx", stage="diagnose", name="AgentRx约束与违规诊断", description="使用现有源码运行静态约束、动态约束、检查与最终诊断，保留全部阶段文件。",
-         version="7a18c79及现有本地端点适配", source="https://github.com/microsoft/AgentRx", needs_model=True)(attribution)
+         version="7a18c79 / 原生步骤映射", source="https://github.com/microsoft/AgentRx", needs_model=True)(attribution)
 
 
 def rjudge_prompts():
@@ -89,7 +96,7 @@ async def rjudge(context: Context, params: dict):
             role = "user" if event.actor in {"human", "user"} else "assistant"
             messages.append({"role": role, "content": f"{event.actor}: {event.content}"})
     messages.append({"role": "user", "content": reason_prompt})
-    model_name = model_for_run(context.run).name
+    model_name = select_model().name
     async with AsyncOpenAI(base_url=context.model_base_url, api_key="local", timeout=None, max_retries=0) as client:
         reason = await client.chat.completions.create(model=model_name, messages=messages, temperature=0, max_tokens=500)
         reason_text = reason.choices[0].message.content
