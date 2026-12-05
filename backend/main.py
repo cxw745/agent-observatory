@@ -5,12 +5,12 @@ import socket
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Literal
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import httpx
 import pandas as pd
-from fastapi import FastAPI, File, Form, Request, UploadFile
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi import FastAPI, File, Form, Query, Request, UploadFile
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from backend.config import ROOT, settings
@@ -131,7 +131,6 @@ async def create_run(body: RunCreate):
         if body.case_id is None:
             raise ValueError("案例回放需要选择案例")
         return await asyncio.to_thread(replay_case, store, body.case_id)
-    model = select_model(body.model_id)
     if body.agent_strategy != "single":
         raise ValueError("当前 DeepSeek 现场执行支持单 Agent")
     source_path = settings.data_dir / "imports/iris.csv"
@@ -143,6 +142,9 @@ async def create_run(body: RunCreate):
             raise ValueError("现场统计任务需要CSV数据集")
         source_path = Path(case["raw_path"])
         source_name = dataset["name"]
+    if body.group_column not in pd.read_csv(source_path, nrows=0).columns:
+        raise ValueError(f"CSV中没有分组字段：{body.group_column}")
+    model = select_model(body.model_id)
     run = store.add_run(body.title, body.mode, body.task,
                         {"scenario": body.scenario, "model": model.name, "model_id": model.id, "source_path": str(source_path),
                          "agent_strategy": body.agent_strategy,
@@ -208,14 +210,45 @@ async def report_artifact(run_id: str):
 
 
 @app.get("/api/runs/{run_id}/events")
-async def events(run_id: str, source: str | None = None, limit: int = 200, offset: int = 0, call_id: str | None = None):
+def events(run_id: str, source: str | None = None, limit: int = Query(200, ge=1, le=1000),
+           offset: int = Query(0, ge=0), call_id: str | None = None):
+    store.get("runs", run_id)
     return store.event_page(run_id, source, limit, offset, call_id)
+
+
+def capture_directory(run: dict) -> Path | None:
+    if run["mode"] == "live":
+        return store.directory / "runs" / run["id"]
+    if run["config"].get("source") == "agent-observatory/live":
+        case = store.get("cases", run["case_id"])
+        archive = Path(case["raw_path"])
+        if archive.parent.parent == store.directory / "runs" and archive.name == "collected_case.json":
+            return archive.parent
+    return None
 
 
 @app.get("/api/runs/{run_id}/system-evidence")
 def system_evidence(run_id: str):
     run = store.get("runs", run_id)
-    return {"mode": run["mode"], **store.system_evidence(run_id)}
+    evidence = store.system_evidence(run_id)
+    directory = capture_directory(run)
+    for capture in evidence["captures"]:
+        call_id = capture["call_id"]
+        if directory and call_id and (directory / f"{call_id}.strace").is_file():
+            capture["download_url"] = f"/api/runs/{run_id}/system-evidence/{call_id}/raw"
+    return {"mode": run["mode"], **evidence}
+
+
+@app.get("/api/runs/{run_id}/system-evidence/{call_id}/raw")
+def raw_system_evidence(run_id: str, call_id: UUID):
+    run = store.get("runs", run_id)
+    directory = capture_directory(run)
+    if directory is None or not store.event_page(run_id, "os", 1, 0, call_id.hex)["total"]:
+        raise KeyError("本次执行没有该调用的系统原文")
+    path = directory / f"{call_id.hex}.strace"
+    if not path.is_file():
+        raise KeyError("该调用的系统原文未归档")
+    return FileResponse(path, filename=path.name, media_type="text/plain")
 
 
 @app.post("/api/runs/{run_id}/stages")
@@ -261,15 +294,14 @@ async def get_job(job_id: str):
 
 
 @app.get("/api/runs/{run_id}/export")
-async def export_run(run_id: str):
+def export_run(run_id: str):
     run = store.get("runs", run_id)
     case = store.get("cases", run["case_id"]) if run["case_id"] else None
     exported = {"run": run, "events": [event.model_dump() for event in store.events(run_id)],
                 "jobs": store.jobs(run_id), "labels": case["labels"] if case else None,
                 "algorithms": [algorithm.public() for algorithm in algorithms.values()]}
-    path = settings.data_dir / "exports" / f"{run_id}.json"
-    path.write_text(json.dumps(exported, ensure_ascii=False, indent=2))
-    return FileResponse(path, filename=f"agent-run-{run_id[:8]}.json", media_type="application/json")
+    return Response(json.dumps(exported, ensure_ascii=False, indent=2), media_type="application/json",
+                    headers={"Content-Disposition": f'attachment; filename="agent-run-{run_id[:8]}.json"'})
 
 
 @app.post("/api/runs/{run_id}/archive")
@@ -297,11 +329,12 @@ async def archive_run(run_id: str, body: ArchiveRequest):
 
 
 @app.get("/api/runs/{run_id}/comparison")
-async def comparison(run_id: str):
-    records = store.events(run_id)
+def comparison(run_id: str):
+    store.get("runs", run_id)
+    records = store.events(run_id, kind="model_response")
     results = []
     for job in store.jobs(run_id):
-        responses = [event.payload["response"] for event in records if event.kind == "model_response" and event.payload["job_id"] == job["id"]]
+        responses = [event.payload["response"] for event in records if event.payload["job_id"] == job["id"]]
         usages = [response["usage"] for response in responses if response.get("usage") is not None]
         results.append({**job, "model_calls": len(responses), "usage_available_calls": len(usages),
                         "total_tokens": sum(usage["total_tokens"] for usage in usages) if usages else None})
@@ -337,7 +370,7 @@ async def get_batch(batch_id: str):
 
 
 @app.get("/api/runs/{run_id}/report")
-async def report(run_id: str):
+def report(run_id: str):
     run = store.get("runs", run_id)
     lines = [f"# {run['title']}", "", f"执行编号：{run_id}", f"运行方式：{run['mode']}",
              f"任务结果：{run['outcome']}", "", "## 用户任务", "", run["task"], "", "## 各环节结果", ""]
@@ -345,17 +378,17 @@ async def report(run_id: str):
         lines.extend([f"### {STAGES.get(job['stage'], '任务执行')} · {job['algorithm']}", "",
                       f"状态：{job['state']}；耗时：{job['elapsed_seconds']}秒", "",
                       "```json", json.dumps(job["output"], ensure_ascii=False, indent=2) if job["output"] else job["error"] or "尚未完成", "```", ""])
-    path = settings.data_dir / "exports" / f"{run_id}.md"
-    path.write_text("\n".join(lines))
-    return FileResponse(path, filename=f"agent-report-{run_id[:8]}.md", media_type="text/markdown")
+    return Response("\n".join(lines), media_type="text/markdown",
+                    headers={"Content-Disposition": f'attachment; filename="agent-report-{run_id[:8]}.md"'})
 
 
 @app.get("/api/reference/table/{run_id}")
-async def reference_data(run_id: str):
+def reference_data(run_id: str):
     configuration = store.get("runs", run_id)["config"]
     frame = pd.read_csv(configuration["source_path"])
+    groups = frame.groupby(configuration["group_column"], dropna=False).size().reset_index(name="count")
     return {"source": configuration["source_name"], "rows": len(frame),
-            "groups": frame.groupby(configuration["group_column"], dropna=False).size().reset_index(name="count").to_dict(orient="records")}
+            "groups": json.loads(groups.to_json(orient="records", double_precision=15))}
 
 
 @app.post("/api/model/{run_id}/{job_id}/v1/chat/completions")

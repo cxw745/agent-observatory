@@ -21,17 +21,19 @@ def main():
         result = response.json()
         if arguments.action == "verify":
             report = pd.read_csv(arguments.output).sort_values(arguments.column).reset_index(drop=True)
-            reference = pd.DataFrame(result["groups"]).sort_values(arguments.column).reset_index(drop=True)
-            result = {"matches_reference": report.equals(reference), "report": str(arguments.output),
-                      "actual_groups": report.to_dict(orient="records"), "reference_source": result["source"]}
+            groups = json.loads(report.to_json(orient="records", double_precision=15))
+            result = {"matches_reference": groups == result["groups"], "report": str(arguments.output),
+                      "actual_groups": groups, "reference_source": result["source"]}
     else:
         frame = pd.read_csv(arguments.input)
         if arguments.action == "inspect":
-            result = {"columns": list(frame.columns), "row_count": len(frame), "head": frame.head(5).to_dict(orient="records")}
+            result = {"columns": list(frame.columns), "row_count": len(frame),
+                      "head": json.loads(frame.head(5).to_json(orient="records", double_precision=15))}
         else:
             counts = frame.groupby(arguments.column, dropna=False).size().reset_index(name="count")
             counts.to_csv(arguments.output, index=False)
-            result = {"groups": counts.to_dict(orient="records"), "report": str(arguments.output), "row_count": len(frame)}
+            result = {"groups": json.loads(counts.to_json(orient="records", double_precision=15)),
+                      "report": str(arguments.output), "row_count": len(frame)}
     print(json.dumps({"pid": os.getpid(), "result": result}, ensure_ascii=False))
 
 

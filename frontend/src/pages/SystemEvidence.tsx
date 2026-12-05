@@ -25,7 +25,8 @@ export function SystemEvidence({ evidence, onInspect }: {
                 <td>{capture.process_count}</td>
                 <td>{capture.event_count.toLocaleString()} 条<small>{capture.error_count} 条系统错误返回</small></td>
                 <td><button className="text-button" onClick={() => onInspect(capture.call_id ?? "")}>查看系统事件</button>
-                  {capture.raw_ref && <details><summary>原始文件位置</summary><code>{capture.raw_ref}</code></details>}</td>
+                  {capture.download_url ? <small><a href={capture.download_url}>下载 strace 原文</a></small>
+                    : <small>无可下载的系统原文</small>}</td>
               </tr>
             ))}</tbody>
           </table>

@@ -36,7 +36,7 @@ sudo systemctl enable --now cxw-agent-observatory.service
 
 ## 演示步骤
 
-在工作台选择「现场任务」，选择 CSV 和执行模型。当前由单 Agent 执行表格任务，结果页可以下载统计 CSV 并查看进程内存。
+在工作台选择「现场任务」，选择 CSV 和执行模型。当前由单 Agent 执行表格任务，结果页可以下载统计 CSV 并查看进程内存。打开「操作系统采集链路」，按工具调用查看事件和下载 strace 原文。由现场任务归档的回放使用同一份系统原文。
 
 DeepSeek 从服务器的 `OBS_DEEPSEEK_API_KEY` 读取凭据，默认使用 `deepseek-flash`。配置后重启服务。未配置时，历史回放和不需要模型的方法仍可使用。
 

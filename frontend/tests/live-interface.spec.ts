@@ -6,6 +6,11 @@ test("真实运行展示报告、内存和模型选择", async ({ page }) => {
   await page.goto(`/#page=workspace&run=${runId}`);
   await expect(page.getByRole("heading", { name: "任务输入", exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "操作系统采集链路", exact: true })).toBeVisible();
+  const traceLink = page.getByRole("link", { name: "下载 strace 原文" }).first();
+  await expect(traceLink).toBeVisible();
+  const [download] = await Promise.all([page.waitForEvent("download"), traceLink.click()]);
+  expect(download.suggestedFilename()).toMatch(/^[0-9a-f]{32}\.strace$/);
+  expect(await download.failure()).toBeNull();
   await page.getByRole("button", { name: "查看系统事件", exact: true }).first().click();
   await expect(page.getByLabel("事件来源")).toHaveValue("os");
   await expect(page.locator(".event-os").first()).toBeVisible();

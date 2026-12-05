@@ -215,9 +215,14 @@ class Store:
                 text = " ".join([event.actor, event.kind, event.content, encode(event.payload)])
                 db.execute("INSERT INTO event_search(event_id, run_id, text) VALUES (?, ?, ?)", (event.event_id, run_id, text))
 
-    def events(self, run_id: str) -> list[Event]:
+    def events(self, run_id: str, kind: str | None = None) -> list[Event]:
+        query = "SELECT data FROM events WHERE run_id=?"
+        parameters = [run_id]
+        if kind is not None:
+            query += " AND kind=?"
+            parameters.append(kind)
         with self.connect() as db:
-            rows = db.execute("SELECT data FROM events WHERE run_id=? ORDER BY seq", (run_id,)).fetchall()
+            rows = db.execute(f"{query} ORDER BY seq", parameters).fetchall()
         return [Event.model_validate_json(row[0]) for row in rows]
 
     def event_page(self, run_id: str, source: str | None, limit: int, offset: int, call_id: str | None = None) -> dict:

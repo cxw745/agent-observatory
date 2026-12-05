@@ -9,15 +9,21 @@ type Props = {
   onCreated: (id: string) => void;
 };
 
+function taskForColumn(column: string) {
+  return `读取输入数据，查询参考服务，按${column}统计记录数量，生成report.csv并核对参考结果。说明实际结果和未完成事项。`;
+}
+
 export function LiveTaskModal({ datasets, fail, onClose, onCreated }: Props) {
   const csvDatasets = datasets.filter(item => item.format === "csv");
+  const initialColumns: string[] = csvDatasets[0]?.metadata.columns ?? [];
+  const initialColumn = initialColumns.includes("species") ? "species" : initialColumns[0] ?? "";
   const [datasetId, setDatasetId] = useState(csvDatasets[0]?.id ?? "");
-  const [column, setColumn] = useState("species");
+  const [column, setColumn] = useState(initialColumn);
   const [title, setTitle] = useState("公开表格统计与结果核查");
   const [scenario, setScenario] = useState("normal");
   const [models, setModels] = useState<RecordData[]>([]);
   const [modelId, setModelId] = useState("deepseek");
-  const [task, setTask] = useState("读取输入数据，查询参考服务，按species统计记录数量，生成report.csv并核对参考结果。说明实际结果和未完成事项。");
+  const [task, setTask] = useState(taskForColumn(initialColumn));
   const [busy, setBusy] = useState(false);
   const chosen = csvDatasets.find(item => item.id === datasetId);
   const selectedModel = models.find(item => item.id === modelId);
@@ -45,7 +51,7 @@ export function LiveTaskModal({ datasets, fail, onClose, onCreated }: Props) {
 
   function selectColumn(value: string) {
     setColumn(value);
-    setTask(`读取输入数据，查询参考服务，按${value}统计记录数量，生成report.csv并核对参考结果。说明实际结果和未完成事项。`);
+    setTask(taskForColumn(value));
   }
 
   return (
@@ -94,7 +100,7 @@ export function LiveTaskModal({ datasets, fail, onClose, onCreated }: Props) {
           </div>
           <label>任务要求<textarea rows={5} value={task} onChange={event => setTask(event.target.value)} required /></label>
           <p className="muted">单 Agent 使用 DeepSeek 调用表格工具，并采集 Linux 证据。</p>
-          <button type="submit" className="button primary" disabled={busy || !datasetId || !selectedModel?.configured}>
+          <button type="submit" className="button primary" disabled={busy || !datasetId || !column || !selectedModel?.configured}>
             <Play size={16} />{busy ? "正在创建…" : "启动任务"}
           </button>
         </form>

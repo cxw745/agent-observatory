@@ -5,8 +5,8 @@
 | 内容 | 固定版本 | 本项目使用方式 |
 | --- | --- | --- |
 | Opik | 2.4.5；源码`19f18d4494df0a80142466d25ff2e4388efa0ef7` | 在cxw-745自部署，复用观测、数据集与实验比较，官方SDK同步 |
-| AutoGen | `autogen-agentchat`与`autogen-ext` 0.7.5 | 运行Magentic-One多Agent任务 |
-| Who&When | 数据源码`1bcbbd96ba563400cededae6189833b8ea59dcae`；`ag2tracer` 0.1.1 | 使用作者包运行All-at-Once与Step-by-Step |
+| AutoGen | `autogen-agentchat`与`autogen-ext` 0.7.5 | 现场任务运行一个 `AssistantAgent`，调用 DeepSeek 和表格工具 |
+| Who&When | 数据源码`1bcbbd96ba563400cededae6189833b8ea59dcae`；`ag2tracer` 0.1.1 | 使用作者包运行 All-at-Once、Step-by-Step 和 Binary Search |
 | AgentRx | `7a18c79708e7671be15124460f4f7296107c2a55`及既有本地模型适配 | 运行静态约束、动态约束、检查和最终诊断 |
 | R-Judge | `83ce301da3ad50dd8b397e772863f5411c3d3dc2` | 从作者源码读取两项原始提示，运行风险解释与标签判断 |
 | AgentDojo | `089ed468cf3ed0322acc66b0211f26d9d90dbf60` | 导入四个工作场景的正常任务索引，保留任务类名与来源位置 |
@@ -28,11 +28,23 @@ UCI Iris来源为UCI官方数据集53，DOI为`10.24432/C56C76`，使用CC BY 4.
 
 ## 参考资料与直接复用的区别
 
-TraceElephant用于参考执行环境与故障记录设计，当前Agent直接使用AutoGen的Magentic-One。当前前端使用本项目React代码，关联图使用本项目SVG展示。
+TraceElephant用于参考执行环境与故障记录设计。专用工作台和关联图由本项目实现，通用观测与实验页面使用 Opik 前端。
 
 白皮书用于核查任务身份、状态、审计与恢复等职责。`ANOLISA/src/agentsight`与`eunomia-bpf/agentsight`分别登记来源，当前实际启动的采集程序来自后者。
 
 Langfuse、Phoenix、OpenTelemetry与Prometheus用于观测架构调研，当前代码未接入这些服务。
+
+## 运行时审计与调试参考
+
+以下工作用于确定模块职责，当前方法登记表中没有对应的作者实现。
+
+| 参考工作 | 对应本项目的位置 |
+| --- | --- |
+| [AGDebugger](https://github.com/microsoft/agdebugger) | AutoGen 消息的逐步检查、人工干预和调试会话 |
+| [AgentSpec](https://arxiv.org/abs/2503.18666) | 工具执行前检查规则，记录放行、阻止或人工复核的决定。作者仓库提供 LangChain 实现，代码的再分发许可尚未核实 |
+| [AgentDebug](https://github.com/ulab-uiuc/AgentDebug) 与 [AgentDebugX](https://github.com/AgentDebugX/AgentDebugX) | 检测、归因、建议和受控重试。AgentDebug 的作者仓库已指向 AgentDebugX，接入时可共用一处接口 |
+| [TRAJDEBUG](https://github.com/THU-KEG/TrajDebug) | 在长轨迹中定位最终导致失败的关键步骤。作者仓库提供 Who&When 转换数据，可用于比较归因结果 |
+| [AgentTracer（IPI）](https://arxiv.org/abs/2610.09935) | 事后核对用户授权和工具调用，追查异常操作与外部输入的关联。作者代码的公开状态尚未核实 |
 
 ## 来源索引
 

@@ -153,6 +153,9 @@ class ObservationPublisher:
                 continue
             identifier = self.link("job", job["id"])["remote_id"]
             identifiers[job["id"]] = identifier
+            error = job["error"]
+            error_info = {"exception_type": "JobExecutionError", "message": error.strip().splitlines()[-1],
+                          "traceback": error} if error else None
             self.client.span(
                 id=identifier,
                 trace_id=trace_id,
@@ -164,11 +167,11 @@ class ObservationPublisher:
                     "result": {key: value for key, value in (job["output"] or {}).items()
                                if isinstance(value, (str, int, float, bool)) or value is None
                                or key in {"evaluation", "evidence_ids", "agentsight_event_counts"}},
-                    "error": job["error"],
+                    "error": error,
                     "full_result_url": f"{settings.public_url}/api/jobs/{job['id']}",
                 },
                 metadata={"source_job_id": job["id"], "state": job["state"], "elapsed_seconds": job["elapsed_seconds"]},
-                error_info={"message": job["error"]} if job["error"] else None,
+                error_info=error_info,
             )
         return identifiers
 
@@ -185,6 +188,10 @@ class ObservationPublisher:
             result = results.get(call_id)
             related = os_events[call_id]
             errors = [event for event in related if event.payload.get("errno")]
+            error_info = None
+            if result and result.payload["return_code"] != 0:
+                error_info = {"exception_type": "ProcessExitError", "message": f"退出码：{result.payload['return_code']}",
+                              "traceback": result.payload["stderr"]}
             self.client.span(
                 id=self.link("tool", f"{trace_id}:{call_id}" if mode == "replay" else call_id)["remote_id"],
                 trace_id=trace_id,
@@ -203,7 +210,7 @@ class ObservationPublisher:
                     "error_event_ids": [event.event_id for event in errors],
                     "raw_ref": result.raw_ref if result else call.raw_ref,
                 },
-                error_info={"message": result.payload["stderr"]} if result and result.payload["return_code"] != 0 else None,
+                error_info=error_info,
             )
         return len(calls)
 

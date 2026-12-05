@@ -21,6 +21,7 @@ class TaskTools:
         self.directory = directory
         self.reference_url = reference_url
         self.step = 0
+        self.execution_lock = asyncio.Lock()
 
     async def inspect_table(self) -> str:
         """实际读取输入CSV，返回字段、记录数与前五条数据。"""
@@ -39,6 +40,10 @@ class TaskTools:
         return await self.execute("verify", column=column)
 
     async def execute(self, action: str, column: str = "species") -> str:
+        async with self.execution_lock:
+            return await self.execute_tool(action, column)
+
+    async def execute_tool(self, action: str, column: str) -> str:
         call_id = uuid4().hex
         self.step += 1
         step = self.step
@@ -61,6 +66,9 @@ class TaskTools:
         (artifact_directory / "stderr.txt").write_bytes(stderr)
         parser = StraceParser()
         parsed = parser.parse_file(str(trace_path))
+        if not parsed:
+            raise RuntimeError(f"系统采集没有解析到事件：{trace_path}")
+        events = []
         for record in parsed:
             payload = asdict(record)
             payload["timestamp"] = record.timestamp.replace(tzinfo=timezone.utc).isoformat()
@@ -68,16 +76,15 @@ class TaskTools:
             payload["errno"] = record.error_msg
             payload["capture_id"] = call_id
             payload["purpose"] = "execution"
-            self.store.add_event(self.run_id, Event(source="os", kind=record.name or record.event_type.value,
-                                                   actor="strace", content=record.raw_line, step=step,
-                                                   call_id=call_id, pid=record.pid, timestamp=payload["timestamp"], payload=payload,
-                                                   raw_ref=str(trace_path)))
-        if not parsed:
-            raise RuntimeError(f"系统采集没有解析到事件：{trace_path}")
+            events.append(Event(source="os", kind=record.name or record.event_type.value, actor="strace",
+                                content=record.raw_line, step=step, call_id=call_id, pid=record.pid,
+                                timestamp=payload["timestamp"], payload=payload, raw_ref=str(trace_path)))
         result = {"return_code": process.returncode, "stdout": stdout.decode(), "stderr": stderr.decode(),
                   "os_event_count": len(parsed), "raw_line_count": len(trace_path.read_text().splitlines()),
                   "unfinished_calls_remaining": len(parser.unfinished_calls), "artifact_directory": str(artifact_directory)}
-        self.store.add_event(self.run_id, Event(source="tool", kind="tool_result", actor=action, content=json.dumps(result, ensure_ascii=False),
-                                               step=step, call_id=call_id, pid=parsed[0].pid, timestamp=now(),
-                                               payload={**result, "purpose": "execution"}, raw_ref=str(artifact_directory)))
-        return json.dumps(result, ensure_ascii=False)
+        content = json.dumps(result, ensure_ascii=False)
+        events.append(Event(source="tool", kind="tool_result", actor=action, content=content,
+                            step=step, call_id=call_id, pid=parsed[0].pid, timestamp=now(),
+                            payload={**result, "purpose": "execution"}, raw_ref=str(artifact_directory)))
+        self.store.add_events(self.run_id, events)
+        return content

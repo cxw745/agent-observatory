@@ -44,14 +44,14 @@ class JobWorker:
                 output = await algorithms[job["algorithm"]].execute(context, job["params"])
             (directory / "job_output.json").write_text(json.dumps(output, ensure_ascii=False, indent=2))
             self.store.finish_job(job["id"], output, None, time.monotonic() - started)
-            if settings.opik_url and job["stage"] != "observe":
-                self.store.queue_observation(job["run_id"])
         except Exception:
             error = traceback.format_exc()
             (directory / "error.txt").write_text(error)
             self.store.finish_job(job["id"], None, error, time.monotonic() - started)
             if job["stage"] == "execute":
                 self.store.update_run(job["run_id"], "failed", "unknown", {"error": error})
+        if settings.opik_url and job["stage"] != "observe":
+            self.store.queue_observation(job["run_id"])
 
     def submit(self, run_id: str, stage: str, algorithm_id: str, params: dict, input_job_id=None):
         algorithm = algorithms[algorithm_id]
