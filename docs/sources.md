@@ -55,4 +55,4 @@ Langfuse、Phoenix、OpenTelemetry与Prometheus用于观测架构调研，当前
 - TraceElephant：`TraceElephant/TraceElephant`
 - AutoGen：`microsoft/autogen`
 
-公开演示只包含Who&When公开案例与该案例的真实分析结果。既有本地配对数据、模型请求和工作汇报不随代码发布。
+公开演示包含 Who&When 公开任务的步骤与归因结果、R-Judge 权限案例的角色顺序与风险结果，以及 UCI Iris 现场执行中的报告、内存和系统调用节选。既有本地配对数据、模型请求和工作汇报保存在本地。

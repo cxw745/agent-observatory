@@ -24,7 +24,7 @@
 | 页面 | React、TypeScript、Vite | 页面、数据请求和可视化分开，算法列表由后端提供 |
 | 服务接口 | FastAPI、Pydantic | 输入有明确结构，参数错误在提交时返回 |
 | 保存 | SQLite WAL、FTS5与原始文件 | 同时保存结构化数据和原始证据，支持文本检索 |
-| 执行 | AutoGen Magentic-One | 提供真实多Agent协作和工具调用 |
+| 执行 | AutoGen AssistantAgent | 在现场任务中调用模型和表格工具 |
 | 系统采集 | strace与AgentSight | strace保留工具进程的文件、网络和进程调用及错误；AgentSight保留自己的原生数据库 |
 | 关联 | NetworkX | 保存关系和关联依据，前端可以查询和展示 |
 | 诊断 | ag2tracer、AgentRx接入模块 | 使用上游算法，单独管理输入转换与输出格式 |

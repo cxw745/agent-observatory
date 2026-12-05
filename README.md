@@ -96,9 +96,9 @@ bash scripts/manage_opik.sh up --detach --no-build --pull never
 
 ## 公开演示
 
-GitHub Pages展示从系统导出的公开案例和真实运行结果。页面标明数据来源与执行时间，可查看步骤和各环节结果。完整任务执行、系统采集和算法运行在实验平台完成。
+GitHub Pages 介绍产品架构、采集方式和故障分类，并展示三类案例。可以查看 Iris 现场任务的系统调用节选、R-Judge 的历史风险判断，以及 Who&When 案例的原始步骤和归因结果。完整任务执行、系统采集和算法运行在实验平台完成。[打开公开演示](https://cxw745.github.io/agent-observatory/)
 
-公开演示构建命令为`npm run build:demo`，输出目录为`frontend/dist-demo`。自动发布配置在`.github/workflows/pages.yml`。
+`npm run build:demo` 构建 GitHub Pages 所需的 `frontend/dist-demo`。自动发布配置在 `.github/workflows/pages.yml`。在服务器运行 `npm run build:server` 同时构建工作台和展示页，可通过 SSH 转发访问。[服务器上的展示页](http://127.0.0.1:18765/agent-observatory/)
 
 ## 验证
 

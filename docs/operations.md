@@ -12,7 +12,7 @@
 bash scripts/start_bridges.sh
 ```
 
-该程序使用本机配置中的`cxw-745`连接名称。启动后访问`http://127.0.0.1:18765`或`http://127.0.0.1:18766`。
+该程序使用本机配置中的 `cxw-745` 连接名称。工作台使用 `http://127.0.0.1:18765`，Opik 使用 `http://127.0.0.1:18766`。两个地址都无法连接时，确认本机 SSH 转发是否仍在运行。
 
 ## 安装服务
 
@@ -65,6 +65,10 @@ uv run python checks/validate_live.py --scenario permission_denied --restore --o
 ## GitHub Pages
 
 Pages发布从公开案例导出的只读展示。它不需要连接实验机。发布前使用`npm run build:demo`构建，`.github/workflows/pages.yml`负责自动发布。页面路径为`/agent-observatory/`。
+
+在服务器的 `frontend` 目录运行 `npm run build:server` 可以同时构建工作台和同版展示页。通过 SSH 转发后访问 `http://127.0.0.1:18765/agent-observatory/`。
+
+`scripts/export_demo_evidence.py` 从工作台读取指定的 Iris 现场任务和 R-Judge 回放，导出用于展示的系统调用节选、报告计数和风险结果。完整轨迹和原始文件留在工作台。
 
 只查看工作台和Opik时，可以单独建立页面转发，不需要启动模型连接：
 
