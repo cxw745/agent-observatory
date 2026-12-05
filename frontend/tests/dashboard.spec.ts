@@ -59,6 +59,18 @@ test("数据目录支持名称筛选与键盘关闭弹窗", async ({ page }) => 
   await expect(importer).toBeFocused();
 });
 
+test("数据集链接可直接打开 Who&When Pro 并显示发布量与入库量", async ({ page, request }) => {
+  const response = await request.get("/api/datasets");
+  expect(response.ok()).toBeTruthy();
+  const datasets = await response.json();
+  const pro = datasets.find((dataset: { source: string }) => dataset.source === "Leoxx/whowhen_pro/text");
+  await page.goto(`/#page=datasets&dataset=${pro.id}`);
+  const heading = page.getByRole("heading", { name: "Who&When Pro · 文本轨迹", level: 2 });
+  await expect(heading).toBeVisible();
+  await expect(page.getByText("共 6,257 条 · 作者报告总量 12,326 条")).toBeVisible();
+  await expect(page.getByRole("button", { name: "回放", exact: true }).first()).toBeEnabled();
+});
+
 test("窄屏页面可以阅读与切换数据集", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");

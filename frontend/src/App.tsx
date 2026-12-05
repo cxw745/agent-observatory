@@ -18,11 +18,11 @@ const navigation = [
 function readRoute() {
   const parameters = new URLSearchParams(window.location.hash.slice(1));
   const page = navigation.find(item => item.id === parameters.get("page"))?.id ?? "overview";
-  return { page, selected: parameters.get("run") ?? "" };
+  return { page, selected: parameters.get("run") ?? "", datasetId: parameters.get("dataset") ?? "" };
 }
 
 export default function App() {
-  const [{ page, selected }, setRoute] = useState(readRoute);
+  const [{ page, selected, datasetId }, setRoute] = useState(readRoute);
   const [overview, setOverview] = useState<RecordData | null>(null);
   const [datasets, setDatasets] = useState<RecordData[]>([]);
   const [runs, setRuns] = useState<RecordData[]>([]);
@@ -99,7 +99,7 @@ export default function App() {
     const parameters = new URLSearchParams({ page: nextPage });
     if (nextSelected) parameters.set("run", nextSelected);
     window.history.pushState(null, "", `#${parameters}`);
-    setRoute({ page: nextPage, selected: nextSelected });
+    setRoute({ page: nextPage, selected: nextSelected, datasetId: "" });
   }
 
   function openRun(id: string) {
@@ -174,7 +174,8 @@ export default function App() {
             <Overview overview={overview} runs={runs} registry={registry} health={health} navigate={navigate} onRun={openRun} />
           )}
           {page === "datasets" && (
-            <Datasets datasets={datasets} registry={registry} modelConfigured={Boolean(health?.model_configured)}
+            <Datasets key={datasetId} initialDataset={datasetId} datasets={datasets} registry={registry}
+              modelConfigured={Boolean(health?.model_configured)}
               onRun={openRun} refresh={reload} fail={setError} />
           )}
           {page === "workspace" && (

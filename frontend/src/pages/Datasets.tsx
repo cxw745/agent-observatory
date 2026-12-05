@@ -6,6 +6,7 @@ import { BatchRunner } from "./BatchRunner";
 import { DatasetUpload } from "./DatasetUpload";
 
 type Props = {
+  initialDataset: string;
   datasets: RecordData[];
   registry: RecordData;
   modelConfigured: boolean;
@@ -16,9 +17,9 @@ type Props = {
 
 const emptyCases = { total: 0, items: [] };
 
-export function Datasets({ datasets, registry, modelConfigured, onRun, refresh, fail }: Props) {
-  const [dataset, setDataset] = useState("");
-  const [domain, setDomain] = useState("security");
+export function Datasets({ initialDataset, datasets, registry, modelConfigured, onRun, refresh, fail }: Props) {
+  const [dataset, setDataset] = useState(initialDataset);
+  const [domain, setDomain] = useState(initialDataset ? "" : "security");
   const [query, setQuery] = useState("");
   const [libraryQuery, setLibraryQuery] = useState("");
   const [outcome, setOutcome] = useState("");
@@ -39,6 +40,7 @@ export function Datasets({ datasets, registry, modelConfigured, onRun, refresh, 
   const casesPath = `/cases?${parameters}`;
   const cases = loadedCases?.path === casesPath ? loadedCases : emptyCases;
   const selectedDataset = datasets.find(item => item.id === dataset);
+  const publishedCount = selectedDataset?.metadata.published_count;
   const libraryNeedle = libraryQuery.trim().toLowerCase();
   const library = datasets.filter(item => (!domain || item.audit_domain === domain)
     && (!libraryNeedle || `${item.name} ${item.source}`.toLowerCase().includes(libraryNeedle)));
@@ -149,7 +151,8 @@ export function Datasets({ datasets, registry, modelConfigured, onRun, refresh, 
               <p>{item.metadata.description ?? item.source}</p>
               <footer>
                 <strong>{item.case_count.toLocaleString()} <small>条案例</small></strong>
-                <span>{item.metadata.record_kind === "benchmark_catalog" ? "评价任务目录" : item.version}</span>
+                <span>{item.metadata.record_kind === "benchmark_catalog" ? "评价任务目录"
+                  : item.metadata.record_kind === "historical_trajectory" ? "可回放轨迹" : item.version}</span>
               </footer>
             </button>
           ))}
@@ -158,7 +161,8 @@ export function Datasets({ datasets, registry, modelConfigured, onRun, refresh, 
       </Panel>
       <Panel
         id="dataset-cases" title={selectedDataset?.name ?? "案例目录"}
-        subtitle={cases === emptyCases ? "正在读取案例…" : `共 ${cases.total.toLocaleString()} 条`}
+        subtitle={cases === emptyCases ? "正在读取案例…" : `共 ${cases.total.toLocaleString()} 条${publishedCount
+          ? ` · 作者报告总量 ${publishedCount.toLocaleString()} 条` : ""}`}
         actions={<button className="button compact" onClick={() => document.getElementById("dataset-batch")?.scrollIntoView()}>
           <ListChecks size={16} />批量运行
         </button>}
