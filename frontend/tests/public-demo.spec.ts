@@ -1,5 +1,16 @@
 import { expect, test } from "@playwright/test";
 
+test("公开案例链接可直接打开，刷新和浏览器返回保留案例", async ({ page }) => {
+  await page.goto("./?case=controls#cases");
+  await expect(page.getByRole("heading", { name: "规则拦截与 Linux 权限拒绝" })).toBeInViewport();
+  await page.getByRole("button", { name: /归因方法对比/ }).click();
+  await expect(page).toHaveURL(/\?case=attribution#cases$/);
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "同一次失败，两种归因结果" })).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole("button", { name: /授权与权限对照/ })).toHaveAttribute("aria-pressed", "true");
+});
+
 test("公开页可查看现场采集、授权记录和归因结果，无需后端服务", async ({ page }) => {
   const apiCalls: string[] = [];
   page.on("request", request => {

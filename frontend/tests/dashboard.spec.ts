@@ -1,6 +1,30 @@
 import { expect, test } from "@playwright/test";
 import path from "node:path";
 
+test("比较页从实际执行读取风险与归因评价，并保留当前环节", async ({ page }) => {
+  const riskRun = "b9245b26143b449299e7c9feef4354b3";
+  const diagnosisRun = "7ad8cbb8bb2b4f7da2a7d6483bfc0b76";
+  await page.goto(`/#page=compare&run=${riskRun}&stage=risk`);
+  const stage = page.getByRole("combobox", { name: "处理环节" });
+  await expect(stage).toHaveValue("risk");
+  const risk = page.getByRole("row", { name: /rjudge_two_pass/ });
+  await expect(risk.getByRole("cell", { name: "风险", exact: true })).toBeVisible();
+  await expect(risk).toContainText("命中标注：风险");
+  await expect(page.getByRole("columnheader", { name: "关键步骤" })).toHaveCount(0);
+
+  await page.getByRole("combobox", { name: "当前执行" }).selectOption(diagnosisRun);
+  await expect(page).toHaveURL(new RegExp(`run=${diagnosisRun}&stage=risk$`));
+  await expect(page.getByRole("row", { name: /rjudge_two_pass/ }).getByRole("cell", { name: "安全", exact: true })).toBeVisible();
+  await expect(page.getByRole("row", { name: /system_rules/ })).toContainText("0 项规则命中");
+  await stage.selectOption("diagnose");
+  await page.reload();
+  const diagnosis = page.getByRole("row", { name: /who_all/ });
+  await expect(diagnosis).toContainText("步骤：命中");
+  await expect(diagnosis).toContainText("组件：命中");
+  await page.goBack();
+  await expect(stage).toHaveValue("risk");
+});
+
 test("工作台从架构图打开真实系统证据与指定算法环节", async ({ page }) => {
   await page.goto("/#page=overview&run=3a8f66afdb214464986fa7a24044fa63");
   await expect(page.getByText("cxw-745", { exact: true }).first()).toBeVisible();

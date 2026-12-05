@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Activity, ArrowDownRight, ArrowRight } from "lucide-react";
-import { AttributionCase, CaseExplorer, DemoCaseId, DemoEvidence, captureNames } from "./demo/CaseExplorer";
+import { AttributionCase, CaseExplorer, DemoCaseId, DemoEvidence, captureNames, readDemoCase } from "./demo/CaseExplorer";
 import { AuditArchitecture } from "./demo/AuditArchitecture";
 import { AuditRisks } from "./demo/AuditRisks";
 import { ProductBenefits, ProductCapabilities } from "./demo/ProductSections";
@@ -15,7 +15,13 @@ async function readDemoFile<T>(filename: string, signal: AbortSignal): Promise<T
 export default function SnapshotApp() {
   const [data, setData] = useState<{ evidence: DemoEvidence; attribution: AttributionCase } | null>(null);
   const [error, setError] = useState("");
-  const [activeCase, setActiveCase] = useState<DemoCaseId>("live");
+  const [activeCase, setActiveCase] = useState(readDemoCase);
+
+  useEffect(() => {
+    const restoreCase = () => setActiveCase(readDemoCase());
+    window.addEventListener("popstate", restoreCase);
+    return () => window.removeEventListener("popstate", restoreCase);
+  }, []);
 
   useEffect(() => {
     const request = new AbortController();
@@ -30,8 +36,22 @@ export default function SnapshotApp() {
     return () => request.abort();
   }, []);
 
-  function openCase(id: DemoCaseId) {
+  useEffect(() => {
+    if ((data || error) && window.location.hash === "#cases") {
+      document.getElementById("cases")?.scrollIntoView({ block: "start" });
+    }
+  }, [data, error]);
+
+  function selectCase(id: DemoCaseId) {
+    const url = new URL(window.location.href);
+    url.searchParams.set("case", id);
+    url.hash = "cases";
+    if (url.href !== window.location.href) window.history.pushState(null, "", url);
     setActiveCase(id);
+  }
+
+  function openCase(id: DemoCaseId) {
+    selectCase(id);
     document.getElementById("cases")?.scrollIntoView({ block: "start" });
     document.getElementById("cases-title")?.focus({ preventScroll: true });
   }
@@ -41,8 +61,8 @@ export default function SnapshotApp() {
       <header className="demo-header" id="top">
         <a className="demo-brand" href="#top"><Activity size={20} /><span>Agent Observatory</span></a>
         <nav aria-label="展示页导航">
-          <a href="#capabilities">工作台能力</a><a href="#architecture">审计架构</a>
-          <a href="#categories">风险分类</a><a href="#cases">案例演示</a>
+          <a href="#cases">案例演示</a><a href="#capabilities">工作台能力</a>
+          <a href="#architecture">审计架构</a><a href="#categories">风险分类</a>
         </nav>
       </header>
       <main className="demo-main">
@@ -65,23 +85,21 @@ export default function SnapshotApp() {
           </aside>}
         </section>
 
-        <ProductCapabilities onCase={openCase} />
-        <AuditArchitecture onCase={openCase} />
-        <AuditRisks onCase={openCase} />
-
-        <section className="demo-section demo-introduction" aria-labelledby="demo-product-title">
-          <h2 id="demo-product-title">我们做了什么</h2>
-          <p>把数据管理、Agent 执行、现场采集、风险判断和故障定位放进同一个工作台。导入历史案例可以反复分析，运行现场任务可以查看报告和真实操作；处理结果可在工作台和 Opik 对照。</p>
-        </section>
-
         <section className="demo-section" id="cases" aria-labelledby="cases-title">
           <header className="demo-section-heading"><h2 id="cases-title" tabIndex={-1}>案例演示</h2>
             <p>查看真实系统事件、授权拒绝、历史风险判断和归因对照。公开页读取已发布记录。</p>
           </header>
           {error && <p className="error-banner" role="alert">{error}</p>}
           {!data && !error && <p role="status">正在读取公开记录…</p>}
-          {data && <CaseExplorer evidence={data.evidence} attribution={data.attribution} selected={activeCase} onSelect={setActiveCase} />}
+          {data && <CaseExplorer evidence={data.evidence} attribution={data.attribution} selected={activeCase} onSelect={selectCase} />}
         </section>
+        <section className="demo-section demo-introduction" aria-labelledby="demo-product-title">
+          <h2 id="demo-product-title">我们做了什么</h2>
+          <p>在同一个工作台里管理案例、运行 Agent、查阅系统证据，并比较不同方法的判断。历史案例可以回放，现场任务可以核对报告和实际操作。</p>
+        </section>
+        <ProductCapabilities onCase={openCase} />
+        <AuditArchitecture onCase={openCase} />
+        <AuditRisks onCase={openCase} />
         <ProductBenefits />
       </main>
       <footer className="demo-footer">

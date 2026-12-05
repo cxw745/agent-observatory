@@ -70,6 +70,11 @@ const cases = [
 ] as const;
 export type DemoCaseId = (typeof cases)[number]["id"];
 
+export function readDemoCase(): DemoCaseId {
+  const requested = new URLSearchParams(window.location.search).get("case");
+  return cases.find(item => item.id === requested)?.id ?? "live";
+}
+
 export const captureNames: Record<string, string> = {
   count: "统计并生成报告", verify: "核对报告", inspect: "查看表格", reference: "查询参考服务",
 };

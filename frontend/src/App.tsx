@@ -124,7 +124,7 @@ export default function App() {
   }
 
   function setSelected(id: string) {
-    navigate(page, id);
+    navigate(page, id, "", page === "compare" ? stage : "");
   }
 
   function reload() {
@@ -206,6 +206,7 @@ export default function App() {
           )}
           {page === "compare" && (
             <Compare runs={runs} registry={registry} selected={selected} setSelected={setSelected} tick={tick} fail={setError}
+              requestedStage={stage} setRequestedStage={id => navigate("compare", selected, "", id)}
               modelConfigured={Boolean(health?.model_configured)} />
           )}
           {page === "methods" && <Methods registry={registry}

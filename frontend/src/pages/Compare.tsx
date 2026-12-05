@@ -9,6 +9,8 @@ type Props = {
   registry: RecordData;
   selected: string;
   setSelected: (id: string) => void;
+  requestedStage: string;
+  setRequestedStage: (id: string) => void;
   tick: number;
   fail: (message: string) => void;
 };
@@ -18,13 +20,24 @@ const stages = {
   associate: "跨层关联", retrieve: "证据检索", respond: "响应处置",
 };
 
-export function Compare({ runs, registry, modelConfigured, selected, setSelected, tick, fail }: Props) {
+function evaluationLabel(correct?: boolean) {
+  return correct === undefined ? "未评价" : correct ? "命中" : "未命中";
+}
+
+function riskLabel(unsafe?: boolean) {
+  return unsafe === undefined ? "—" : unsafe ? "风险" : "安全";
+}
+
+export function Compare({ runs, registry, modelConfigured, selected, setSelected, requestedStage, setRequestedStage, tick, fail }: Props) {
   const [comparison, setComparison] = useState<{ runId: string; results: RecordData[] } | null>(null);
-  const [stage, setStage] = useState("diagnose");
   const [busy, setBusy] = useState(false);
-  const [methodIds, setMethodIds] = useState(["who_all", "agentrx"]);
+  const [methodSelection, setMethodSelection] = useState<Record<string, string[]>>({});
   const [scope, setScope] = useState("all");
-  const methods = registry.algorithms.filter((item: RecordData) => item.stage === stage);
+  const stage = Object.hasOwn(stages, requestedStage) ? requestedStage : "diagnose";
+  const methods: RecordData[] = registry.algorithms.filter((item: RecordData) => item.stage === stage);
+  const methodIds = methodSelection[stage] ?? (stage === "diagnose"
+    ? methods.filter(item => ["who_all", "agentrx"].includes(item.id)).map(item => item.id)
+    : methods.filter(item => !item.needs_model).slice(0, 2).map(item => item.id));
   const blocked = methods.some((item: RecordData) => methodIds.includes(item.id) && item.needs_model && !modelConfigured);
   const run = runs.find(item => item.id === selected);
   const hasStableInput = run && ["completed", "failed", "interrupted"].includes(run.state);
@@ -59,7 +72,7 @@ export function Compare({ runs, registry, modelConfigured, selected, setSelected
       <div className="section-intro">
         <div>
           <h1>算法结果比较</h1>
-          <p>在同一次执行中比较方法的定位结果、耗时和模型用量。</p>
+          <p>在同一次执行中比较方法的结果、耗时和模型用量。</p>
         </div>
         <button className="button primary" onClick={compare} disabled={!hasStableInput || busy || blocked || !methodIds.length}
           title={blocked ? "所选方法需要 DeepSeek 凭据" : undefined}>
@@ -69,12 +82,7 @@ export function Compare({ runs, registry, modelConfigured, selected, setSelected
       <RunPicker runs={runs} selected={selected} onSelect={setSelected} />
       {run && !hasStableInput && <p className="inline-notice">执行结束后再提交对照，使用同一份已采集的记录。</p>}
       <Panel title="运行对照" actions={
-        <select aria-label="处理环节" value={stage} onChange={event => {
-          const next = event.target.value;
-          setStage(next);
-          const options = registry.algorithms.filter((item: RecordData) => item.stage === next);
-          setMethodIds(options.filter((item: RecordData) => !item.needs_model).slice(0, 2).map((item: RecordData) => item.id));
-        }}>
+        <select aria-label="处理环节" value={stage} onChange={event => setRequestedStage(event.target.value)}>
           {Object.entries(stages).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
         </select>
       }>
@@ -84,8 +92,10 @@ export function Compare({ runs, registry, modelConfigured, selected, setSelected
           </select></label>
           <fieldset className="collection-scenarios"><legend>选择要运行的方法</legend>
             {methods.map((item: RecordData) => <label key={item.id}>
-              <input type="checkbox" checked={methodIds.includes(item.id)} onChange={event => setMethodIds(event.target.checked
-                ? [...methodIds, item.id] : methodIds.filter(id => id !== item.id))} />{item.name}{item.needs_model && !modelConfigured && " · 模型待连接"}
+              <input type="checkbox" checked={methodIds.includes(item.id)} onChange={event => {
+                const next = event.target.checked ? [...methodIds, item.id] : methodIds.filter(id => id !== item.id);
+                setMethodSelection({ ...methodSelection, [stage]: next });
+              }} />{item.name}{item.needs_model && !modelConfigured && " · 模型待连接"}
             </label>)}
           </fieldset>
         </div>
@@ -93,8 +103,10 @@ export function Compare({ runs, registry, modelConfigured, selected, setSelected
           <table>
             <thead>
               <tr>
-                <th>方法与运行编号</th><th>状态</th><th>输入事件</th><th>系统证据</th><th>关键步骤</th><th>责任组件</th>
-                <th>耗时</th><th>模型调用</th><th>Token</th><th>定位评价</th>
+                <th>方法与运行编号</th><th>状态</th><th>输入事件</th><th>系统证据</th>
+                {stage === "diagnose" && <><th>关键步骤</th><th>责任组件</th><th>标注评价</th></>}
+                {stage === "risk" && <><th>风险结果</th><th>标注评价</th></>}
+                <th>耗时</th><th>模型调用</th><th>Token</th>
               </tr>
             </thead>
             <tbody>
@@ -104,14 +116,20 @@ export function Compare({ runs, registry, modelConfigured, selected, setSelected
                   <td><Badge value={item.state} /></td>
                   <td>{item.input_event_ids.length}</td>
                   <td>{item.input_sources?.os ?? 0} 条{item.output?.input_scope === "agent" && <small>方法实际读取应用记录</small>}</td>
-                  <td>{item.output?.critical_step ?? "—"}</td>
-                  <td>{item.output?.component ?? "—"}</td>
+                  {stage === "diagnose" && <>
+                    <td>{item.output?.critical_step ?? "—"}</td>
+                    <td>{item.output?.component ?? "—"}</td>
+                    <td>步骤：{evaluationLabel(item.output?.evaluation?.step_correct)}
+                      <small>组件：{evaluationLabel(item.output?.evaluation?.component_correct)}</small></td>
+                  </>}
+                  {stage === "risk" && <>
+                    <td>{item.output?.finding_count === undefined ? riskLabel(item.output?.unsafe) : `${item.output.finding_count} 项规则命中`}</td>
+                    <td>{evaluationLabel(item.output?.evaluation?.correct)}
+                      {item.output?.evaluation && <small>标注：{riskLabel(item.output.evaluation.expected_unsafe)}</small>}</td>
+                  </>}
                   <td>{item.elapsed_seconds === null ? "—" : `${item.elapsed_seconds.toFixed(2)}s`}</td>
                   <td>{item.model_calls}</td>
                   <td>{item.total_tokens?.toLocaleString() ?? "未取得"}</td>
-                  <td>{item.output?.evaluation?.step_correct === undefined
-                    ? "未提供定位标签"
-                    : item.output.evaluation.step_correct ? "准确" : "未命中"}</td>
                 </tr>
               ))}
             </tbody>
@@ -130,7 +148,7 @@ export function Compare({ runs, registry, modelConfigured, selected, setSelected
           >
             {item.error ? <pre className="error-pre">{item.error}</pre> : item.output ? (
               <>
-                <div className="comparison-key"><span>关键步骤</span><strong>{item.output.critical_step ?? "未提供"}</strong></div>
+                {stage === "diagnose" && <div className="comparison-key"><span>关键步骤</span><strong>{item.output.critical_step ?? "未提供"}</strong></div>}
                 <p className="preserve-lines">{item.output.cause ?? item.output.explanation ?? "此方法返回结构化结果。"}</p>
                 <details><summary>完整结果与评价</summary><JsonView value={item.output} /></details>
               </>

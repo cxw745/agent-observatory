@@ -9,7 +9,8 @@
 .diagram-legend [data-origin="combined"], .bench-status[data-origin="combined"] { color: #514873; background: #eeedf8; border-color: #aaa4c4; }
 .diagram-legend [data-status="planned"], .bench-status[data-status="planned"] { border-style: dashed; color: var(--muted); }
 .diagram-scroll { overflow: auto; border: 1px solid var(--line); border-radius: 7px; background: var(--recess); }
-.diagram-canvas svg { display: block; width: 100%; min-width: 920px; height: auto; }
+.diagram-canvas { min-width: 920px; aspect-ratio: 16 / 9; }
+.diagram-canvas svg { display: block; width: 100%; height: auto; }
 .diagram-canvas svg [data-module] { cursor: pointer; }
 .diagram-canvas svg [data-module] text { pointer-events: none; }
 .diagram-canvas svg [data-module]:is(:hover, :focus-visible, [aria-pressed="true"]) > .node { stroke-width: 2.8; }

@@ -154,7 +154,7 @@ export function AuditArchitecture({ onCase, onNavigate }: {
         </div>
         {loadError && <p className="error-banner" role="alert">{loadError}</p>}
         {!diagram && !loadError && <p role="status">正在加载审计图…</p>}
-        <div className="diagram-scroll" role="region" aria-label="审计架构图" tabIndex={0}>
+        <div className="diagram-scroll" role="region" aria-label="审计架构图" tabIndex={0} hidden={Boolean(loadError)}>
           <div ref={canvas} className="diagram-canvas" data-scope={implementedOnly ? "current" : "all"}
             onClick={event => selectFromDiagram(event.target)} onKeyDown={event => {
               if (event.key === "Enter" || event.key === " ") {

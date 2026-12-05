@@ -28,20 +28,12 @@ export function Overview({ overview, runs, registry, health, navigate, onRun }: 
           <p>回放安全案例，追查 Agent 操作与 Linux 系统证据。</p>
         </div>
         <div className="button-group">
-          <button className="button primary" onClick={() => navigate("datasets")}><Database size={17} />浏览数据集</button>
-          {liveRun && <button className="button" onClick={() => onRun(liveRun.id)}><Activity size={17} />查看现场记录</button>}
+          {liveRun && <button className="button primary" onClick={() => onRun(liveRun.id)}><Activity size={17} />查看现场记录</button>}
+          <button className={liveRun ? "button" : "button primary"} onClick={() => navigate("datasets")}><Database size={17} />浏览数据集</button>
         </div>
       </div>
-      <div className="stat-grid">
-        {cards.map(card => (
-          <article className="stat-card" key={card.title}>
-            <span className="stat-label"><card.icon size={18} />{card.title}</span>
-            <div><strong>{card.value?.toLocaleString() ?? "—"}</strong><span>{card.unit}</span></div>
-          </article>
-        ))}
-      </div>
       <div className="overview-columns">
-        <Panel title="最近执行" actions={<button className="text-button icon-text" onClick={() => navigate("workspace")}>
+        <Panel id="recent-runs" title="最近执行" actions={<button className="text-button icon-text" onClick={() => navigate("workspace")}>
           查看全部 <ArrowRight size={15} />
         </button>}>
           <div className="recent-runs">
@@ -66,6 +58,14 @@ export function Overview({ overview, runs, registry, health, navigate, onRun }: 
             <dt><Workflow size={16} />已登记方法</dt><dd>{health?.algorithms ?? "—"}</dd>
           </dl>
         </Panel>
+      </div>
+      <div className="stat-grid">
+        {cards.map(card => (
+          <article className="stat-card" key={card.title}>
+            <span className="stat-label"><card.icon size={18} />{card.title}</span>
+            <div><strong>{card.value?.toLocaleString() ?? "—"}</strong><span>{card.unit}</span></div>
+          </article>
+        ))}
       </div>
       <Panel title="六个处理环节" actions={<button className="text-button icon-text" onClick={() => navigate("methods")}>
         查看方法 <ArrowRight size={15} />
