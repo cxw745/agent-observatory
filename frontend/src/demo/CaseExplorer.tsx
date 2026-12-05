@@ -64,6 +64,9 @@ export const captureNames: Record<string, string> = {
   count: "统计并生成报告", verify: "核对报告", inspect: "查看表格", reference: "查询参考服务",
 };
 const roles: Record<string, string> = { user: "用户", agent: "Agent", environment: "工具环境", system: "系统" };
+const stages: Record<string, string> = {
+  prepare: "整理筛选", associate: "跨层关联", risk: "风险检测", retrieve: "证据检索", respond: "复核处置",
+};
 
 function LiveCase({ run }: { run: DemoEvidence["live"] }) {
   const [active, setActive] = useState(0);
@@ -141,6 +144,7 @@ function SecurityCase({ run }: { run: DemoEvidence["security"] }) {
 function Attribution({ record }: { record: AttributionCase }) {
   const [showResults, setShowResults] = useState(true);
   const methods = record.jobs.filter(job => job.stage === "diagnose");
+  const otherJobs = record.jobs.filter(job => job.stage !== "diagnose");
   const reference = methods.find(job => job.output.evaluation)?.output.evaluation;
   return (
     <div className="demo-case-content">
@@ -164,6 +168,15 @@ function Attribution({ record }: { record: AttributionCase }) {
           {methods.map(job => <details className="snapshot-event" key={job.algorithm}>
             <summary>查看 {job.algorithm} 原始输出</summary><JsonView value={job.output} />
           </details>)}
+          <details className="snapshot-event">
+            <summary>其他处理环节 · {otherJobs.length} 项</summary>
+            <div className="demo-stage-results">
+              {otherJobs.map(job => <details className="snapshot-event" key={job.algorithm}>
+                <summary>{stages[job.stage]} · {job.algorithm} · {job.elapsed_seconds.toFixed(2)} 秒</summary>
+                {Object.keys(job.output).length ? <JsonView value={job.output} /> : <p>已完成。公开记录提供运行状态与耗时。</p>}
+              </details>)}
+            </div>
+          </details>
         </>
       ) : (
         <>

@@ -107,6 +107,7 @@
 .demo-footnote { color: var(--muted); overflow-wrap: anywhere; font-size: .84rem; }
 .snapshot-event { padding: 6px 0 9px; border-top: 1px solid var(--demo-border); }
 .snapshot-event summary { color: var(--accent); font-weight: 550; }
+.demo-stage-results { padding-left: 13px; }
 
 .demo-architecture { display: grid; grid-template-columns: minmax(180px, .65fr) minmax(0, 1.9fr); }
 .demo-architecture-menu { display: grid; gap: 6px; align-content: start; padding: 12px; border-right: 1px solid var(--demo-border); }

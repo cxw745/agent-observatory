@@ -24,7 +24,10 @@ test("公开页切换三个真实案例，无需后端服务", async ({ page }) 
   await expect(comparison.getByRole("row", { name: /who_all.*Orchestrator.*命中/ })).toBeVisible();
   await expect(comparison.getByRole("row", { name: /agentrx.*未定位.*未命中/ })).toBeVisible();
   await page.getByText("查看 who_all 原始输出").click();
-  await expect(page.locator(".snapshot-event[open] .json-view")).toContainText('"critical_step": 1');
+  await expect(page.locator(".json-view:visible")).toContainText('"critical_step": 1');
+  await page.getByText("其他处理环节 · 6 项").click();
+  await page.getByText(/整理筛选 · normalize_filter/).click();
+  await expect(page.locator(".json-view:visible").filter({ hasText: '"input_count": 5' })).toBeVisible();
   await page.getByRole("button", { name: "原始执行记录" }).click();
   await expect(page.locator(".snapshot-event")).toHaveCount(6);
   await page.getByText("步骤 1 · Orchestrator (thought)", { exact: true }).click();
