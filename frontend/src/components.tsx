@@ -1,5 +1,5 @@
-import { ReactNode, useState } from "react";
-import { Check, ChevronDown, ChevronRight, Clock3, LoaderCircle } from "lucide-react";
+import { ReactNode, useEffect, useId, useRef, useState } from "react";
+import { Check, ChevronDown, ChevronRight, Clock3, LoaderCircle, Search, X } from "lucide-react";
 import { RecordData, pretty, stateLabels } from "./api";
 
 export function Badge({ value }: { value: string }) {
@@ -11,17 +11,94 @@ export function Badge({ value }: { value: string }) {
   );
 }
 
-type PanelProps = { title: string; subtitle?: string; children: ReactNode; actions?: ReactNode };
+type PanelProps = { id?: string; title: string; subtitle?: string; children: ReactNode; actions?: ReactNode };
 
-export function Panel({ title, subtitle, children, actions }: PanelProps) {
+export function Panel({ id, title, subtitle, children, actions }: PanelProps) {
   return (
-    <section className="panel">
+    <section className="panel" id={id}>
       <div className="panel-header">
         <div><h2>{title}</h2>{subtitle && <p>{subtitle}</p>}</div>
         {actions}
       </div>
       {children}
     </section>
+  );
+}
+
+export function Modal({ title, children, onClose, busy = false, wide = false }: {
+  title: ReactNode;
+  children: ReactNode;
+  onClose: () => void;
+  busy?: boolean;
+  wide?: boolean;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
+
+  useEffect(() => {
+    const element = dialog.current!;
+    const opener = document.activeElement;
+    element.showModal();
+    return () => {
+      element.close();
+      if (opener instanceof HTMLElement) opener.focus({ preventScroll: true });
+    };
+  }, []);
+
+  return (
+    <dialog ref={dialog} className={`modal ${wide ? "wide" : ""}`} aria-labelledby={titleId}
+      onCancel={event => {
+        event.preventDefault();
+        if (!busy) onClose();
+      }}>
+      <div className="modal-header">
+        <h2 id={titleId}>{title}</h2>
+        <button className="icon-button" onClick={onClose} disabled={busy} aria-label="关闭"><X size={21} /></button>
+      </div>
+      {children}
+    </dialog>
+  );
+}
+
+export function RunPicker({ runs, selected, onSelect }: {
+  runs: RecordData[];
+  selected: string;
+  onSelect: (id: string) => void;
+}) {
+  const [query, setQuery] = useState("");
+  const [mode, setMode] = useState("");
+  const search = query.trim().toLowerCase();
+  const matches = runs.filter(run => (!mode || run.mode === mode)
+    && (!search || run.title.toLowerCase().includes(search) || run.id.includes(search)));
+  const current = runs.find(run => run.id === selected);
+  const options = current && !matches.some(run => run.id === selected) ? [current, ...matches] : matches;
+
+  return (
+    <div className="run-selector">
+      <label className="run-search">
+        查找执行
+        <span className="input-icon"><Search size={16} /><input type="search" value={query}
+          onChange={event => setQuery(event.target.value)} placeholder="任务名称或执行编号" /></span>
+      </label>
+      <label>
+        运行方式
+        <select aria-label="运行方式" value={mode} onChange={event => setMode(event.target.value)}>
+          <option value="">全部方式</option>
+          <option value="live">现场执行</option>
+          <option value="replay">案例回放</option>
+        </select>
+      </label>
+      <label className="current-run">
+        当前执行
+        <select aria-label="当前执行" value={selected} onChange={event => onSelect(event.target.value)}>
+          <option value="">{matches.length ? `选择执行（${matches.length} 条匹配）` : "没有匹配的执行"}</option>
+          {selected && !current && <option value={selected}>{selected}</option>}
+          {options.map(run => <option key={run.id} value={run.id}>
+            {run.title.slice(0, 60)} · {stateLabels[run.mode]} · {run.id.slice(0, 8)}
+          </option>)}
+        </select>
+      </label>
+    </div>
   );
 }
 
@@ -37,7 +114,7 @@ export function EventRow({ event }: { event: RecordData }) {
   const [expanded, setExpanded] = useState(false);
   return (
     <article className={`event event-${event.source}`}>
-      <button className="event-toggle" onClick={() => setExpanded(!expanded)}>
+      <button className="event-toggle" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
         <span className="event-index">{event.step === null ? "·" : event.step}</span>
         <span className="event-main">
           <span className="event-title"><strong>{event.actor}</strong><Badge value={event.source} /><span>{event.kind}</span></span>
@@ -72,7 +149,7 @@ export function JobResult({ job, stageName }: { job: RecordData; stageName?: str
 
   return (
     <article className="job-result">
-      <button className="job-summary" onClick={() => setExpanded(!expanded)}>
+      <button className="job-summary" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
         <span className="job-icon">{icon}</span>
         <span className="grow"><strong>{stageName ?? job.stage}</strong><small>{job.algorithm}</small></span>
         <Badge value={job.state} />

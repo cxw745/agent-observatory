@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
-import { Play, X } from "lucide-react";
+import { Play } from "lucide-react";
 import { api, post, RecordData } from "../api";
+import { Modal } from "../components";
 
 type Props = {
   datasets: RecordData[];
-  fail: (message: string) => void;
   onClose: () => void;
   onCreated: (id: string) => void;
 };
@@ -13,7 +13,7 @@ function taskForColumn(column: string) {
   return `读取输入数据，查询参考服务，按${column}统计记录数量，生成report.csv并核对参考结果。说明实际结果和未完成事项。`;
 }
 
-export function LiveTaskModal({ datasets, fail, onClose, onCreated }: Props) {
+export function LiveTaskModal({ datasets, onClose, onCreated }: Props) {
   const csvDatasets = datasets.filter(item => item.format === "csv");
   const initialColumns: string[] = csvDatasets[0]?.metadata.columns ?? [];
   const initialColumn = initialColumns.includes("species") ? "species" : initialColumns[0] ?? "";
@@ -25,16 +25,22 @@ export function LiveTaskModal({ datasets, fail, onClose, onCreated }: Props) {
   const [modelId, setModelId] = useState("deepseek");
   const [task, setTask] = useState(taskForColumn(initialColumn));
   const [busy, setBusy] = useState(false);
+  const [errorMessage, setErrorMessage] = useState("");
   const chosen = csvDatasets.find(item => item.id === datasetId);
   const selectedModel = models.find(item => item.id === modelId);
 
   useEffect(() => {
-    api<RecordData[]>("/models").then(setModels).catch(error => fail(error.message));
-  }, [fail]);
+    const request = new AbortController();
+    api<RecordData[]>("/models", { signal: request.signal }).then(setModels).catch(error => {
+      if (!request.signal.aborted) setErrorMessage(error.message);
+    });
+    return () => request.abort();
+  }, []);
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     setBusy(true);
+    setErrorMessage("");
     try {
       const cases = await api(`/cases?dataset_id=${datasetId}&limit=1`);
       const run = await post("/runs", {
@@ -43,24 +49,19 @@ export function LiveTaskModal({ datasets, fail, onClose, onCreated }: Props) {
       });
       onCreated(run.id);
     } catch (error) {
-      fail((error as Error).message);
+      setErrorMessage((error as Error).message);
     } finally {
       setBusy(false);
     }
   }
 
   function selectColumn(value: string) {
+    if (task === taskForColumn(column)) setTask(taskForColumn(value));
     setColumn(value);
-    setTask(taskForColumn(value));
   }
 
   return (
-    <div className="modal-backdrop">
-      <section className="modal">
-        <div className="modal-header">
-          <h2>创建现场任务</h2>
-          <button className="icon-button" onClick={onClose} aria-label="关闭"><X size={21} /></button>
-        </div>
+    <Modal title="创建现场任务" onClose={onClose} busy={busy}>
         <form className="modal-content" onSubmit={submit}>
           <label>任务名称<input value={title} onChange={event => setTitle(event.target.value)} required /></label>
           <label>
@@ -99,12 +100,16 @@ export function LiveTaskModal({ datasets, fail, onClose, onCreated }: Props) {
             </label>
           </div>
           <label>任务要求<textarea rows={5} value={task} onChange={event => setTask(event.target.value)} required /></label>
-          <p className="muted">单 Agent 使用 DeepSeek 调用表格工具，并采集 Linux 证据。</p>
-          <button type="submit" className="button primary" disabled={busy || !datasetId || !column || !selectedModel?.configured}>
-            <Play size={16} />{busy ? "正在创建…" : "启动任务"}
-          </button>
+          {selectedModel && !selectedModel.configured && <p className="inline-notice">服务器尚未配置 DeepSeek 凭据。</p>}
+          {!datasetId && <p className="inline-notice">创建现场任务需要 CSV 数据集。</p>}
+          {errorMessage && <div className="error-banner" role="alert">{errorMessage}</div>}
+          <div className="modal-actions">
+            <button className="button" type="button" disabled={busy} onClick={onClose}>取消</button>
+            <button type="submit" className="button primary" disabled={busy || !datasetId || !column || !selectedModel?.configured}>
+              <Play size={16} />{busy ? "正在创建…" : "启动任务"}
+            </button>
+          </div>
         </form>
-      </section>
-    </div>
+    </Modal>
   );
 }

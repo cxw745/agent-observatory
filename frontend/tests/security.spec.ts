@@ -26,8 +26,9 @@ test("安全案例分类、真实回放与Opik入口", async ({ page, request, c
   await expect(page.getByText(/共 571 条/)).toBeVisible();
   await page.getByRole("button", { name: "回放", exact: true }).first().click();
   await expect(page.getByRole("heading", { name: "执行与处理工作台" })).toBeVisible();
-  await expect(page.locator(".run-selector select")).toHaveValue(/^[a-f0-9]{32}$/);
-  const runId = await page.locator(".run-selector select").inputValue();
+  const currentRun = page.getByRole("combobox", { name: "当前执行", exact: true });
+  await expect(currentRun).toHaveValue(/^[a-f0-9]{32}$/);
+  const runId = await currentRun.inputValue();
   const response = await request.get(`/api/runs/${runId}`);
   expect(response.ok()).toBeTruthy();
   const run = await response.json();

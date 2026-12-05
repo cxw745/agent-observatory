@@ -15,7 +15,7 @@ test("公开数据、案例回放、六环节与来源页面使用真实后端",
   await expect(page.locator(".event").first()).toBeVisible();
   await expect(page.locator(".stage-card")).toHaveCount(6);
   await page.getByRole("button", { name: "运行所选方法", exact: true }).click();
-  const selected = await page.locator(".run-selector select").inputValue();
+  const selected = await page.getByRole("combobox", { name: "当前执行", exact: true }).inputValue();
   let completed = false;
   while (!completed) {
     const response = await request.get(`/api/runs/${selected}`);
@@ -45,6 +45,20 @@ test("真实CSV文件可以从页面导入", async ({ page }) => {
   await expect(page.getByRole("button", { name: /UCI Iris · 页面导入验证/ }).last()).toBeVisible();
 });
 
+test("数据目录支持名称筛选与键盘关闭弹窗", async ({ page }) => {
+  await page.goto("/#page=datasets");
+  const librarySearch = page.getByRole("searchbox", { name: "查找数据集" });
+  await librarySearch.fill("R-Judge");
+  await expect(page.locator(".dataset-card").filter({ hasText: "AgentDojo" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /R-Judge · 作者原始安全数据/ })).toBeVisible();
+  const importer = page.getByRole("button", { name: "导入数据", exact: true });
+  await importer.click();
+  await expect(page.getByRole("dialog", { name: "导入数据集" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(importer).toBeFocused();
+});
+
 test("窄屏页面可以阅读与切换数据集", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
@@ -55,6 +69,19 @@ test("窄屏页面可以阅读与切换数据集", async ({ page }) => {
   await expect(page.locator(".batch-choice").first()).toBeVisible();
   const fits = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
   expect(fits).toBeTruthy();
+});
+
+test("窄屏执行与比较页保留导航并容纳真实记录", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 740 });
+  const runId = "6c69e539554a4d13ad5fd81f43a2ca7b";
+  await page.goto(`/#page=workspace&run=${runId}`);
+  await expect(page.getByRole("heading", { name: "任务输入", exact: true })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "执行详情导航" })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy();
+  await page.getByRole("button", { name: "算法结果比较", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "运行对照", exact: true })).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "当前执行", exact: true })).toHaveValue(runId);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy();
 });
 
 test("当前案例可以批量运行并查询独立结果", async ({ page }) => {

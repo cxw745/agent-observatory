@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
-import { Archive, Download, FileDown, Play, Plus, Search, Workflow } from "lucide-react";
+import { Archive, Download, ExternalLink, FileDown, Play, Plus, Search, Workflow } from "lucide-react";
 import { api, post, pretty, RecordData } from "../api";
-import { Badge, Empty, EventRow, JobResult, JsonView, Panel } from "../components";
+import { Badge, Empty, EventRow, JobResult, JsonView, Panel, RunPicker } from "../components";
 import { RelationshipGraph } from "../Graph";
 import { LiveTaskModal } from "./LiveTaskModal";
 import { SystemEvidence } from "./SystemEvidence";
@@ -19,8 +19,8 @@ type Props = {
 };
 
 export function Workspace({ runs, datasets, registry, modelConfigured, selected, setSelected, tick, refresh, fail }: Props) {
-  const [run, setRun] = useState<RecordData | null>(null);
-  const [events, setEvents] = useState<RecordData>({ items: [], total: 0 });
+  const [loadedRun, setRun] = useState<RecordData | null>(null);
+  const [loadedEvents, setEvents] = useState<RecordData | null>(null);
   const [resources, setResources] = useState<RecordData | null>(null);
   const [evidence, setEvidence] = useState<RecordData | null>(null);
   const [source, setSource] = useState("");
@@ -34,44 +34,66 @@ export function Workspace({ runs, datasets, registry, modelConfigured, selected,
   const [busy, setBusy] = useState(false);
   const [query, setQuery] = useState("EACCES OR error OR failed");
   const [searchResults, setSearchResults] = useState<RecordData | null>(null);
-
-  async function load(signal: AbortSignal) {
-    if (!selected) {
-      setRun(null);
-      setEvents({ items: [], total: 0 });
-      setResources(null);
-      setEvidence(null);
-      return;
-    }
-    const filters = new URLSearchParams({ limit: "100", offset: String(offset) });
-    if (source) filters.set("source", source);
-    if (callId) filters.set("call_id", callId);
-    const [detail, records, memory, system] = await Promise.all([
-      api(`/runs/${selected}?compact=true`, { signal }),
-      api(`/runs/${selected}/events?${filters}`, { signal }),
-      api(`/runs/${selected}/resources`, { signal }),
-      api(`/runs/${selected}/system-evidence`, { signal }),
-    ]);
-    if (signal.aborted) return;
-    setRun(detail);
-    setEvents(records);
-    setResources(memory);
-    setEvidence(system);
-  }
+  const [actionNotice, setActionNotice] = useState("");
+  const [methodNotice, setMethodNotice] = useState("");
+  const [methodError, setMethodError] = useState("");
+  const run = loadedRun?.id === selected ? loadedRun : null;
+  const filters = new URLSearchParams({ limit: "100", offset: String(offset) });
+  if (source) filters.set("source", source);
+  if (callId) filters.set("call_id", callId);
+  const eventsPath = `/runs/${selected}/events?${filters}`;
+  const events = loadedEvents?.path === eventsPath ? loadedEvents : null;
 
   useEffect(() => {
+    setOffset(0);
+    setSource("");
+    setCallId("");
+    setInputJob("");
+    setSearchResults(null);
+    setActionNotice("");
+    setMethodNotice("");
+    setMethodError("");
+  }, [selected]);
+
+  useEffect(() => {
+    if (!selected) return;
     const request = new AbortController();
-    load(request.signal).catch(error => {
+    const options = { signal: request.signal };
+    Promise.all([
+      api(`/runs/${selected}?compact=true`, options),
+      api(`/runs/${selected}/resources`, options),
+      api(`/runs/${selected}/system-evidence`, options),
+    ]).then(([detail, memory, system]) => {
+      if (request.signal.aborted) return;
+      setRun(detail);
+      setResources(memory);
+      setEvidence(system);
+    }).catch(error => {
       if (!request.signal.aborted) fail(error.message);
     });
     return () => request.abort();
-  }, [selected, source, callId, offset, tick]);
+  }, [selected, tick]);
+
+  useEffect(() => {
+    if (!selected) return;
+    const request = new AbortController();
+    api(eventsPath, { signal: request.signal }).then(records => {
+      if (!request.signal.aborted) setEvents({ ...records, path: eventsPath });
+    }).catch(error => {
+      if (!request.signal.aborted) fail(error.message);
+    });
+    return () => request.abort();
+  }, [selected, eventsPath, tick]);
+
+  function jumpTo(id: string) {
+    document.getElementById(id)?.scrollIntoView({ block: "start" });
+  }
 
   function inspectSystemEvents(id: string) {
     setSource("os");
     setCallId(id);
     setOffset(0);
-    document.getElementById("run-events")?.scrollIntoView({ block: "start" });
+    jumpTo("run-events");
   }
 
   const methods: RecordData[] = registry.algorithms.filter((item: RecordData) => item.stage === stage);
@@ -87,13 +109,16 @@ export function Workspace({ runs, datasets, registry, modelConfigured, selected,
 
   async function launch() {
     setBusy(true);
+    setMethodError("");
+    setMethodNotice("");
     try {
       await post(`/runs/${selected}/stages`, {
         stage, algorithm, params: JSON.parse(parameters), input_job_id: inputJob || null,
       });
+      setMethodNotice("已提交所选方法。");
       refresh();
     } catch (error) {
-      fail((error as Error).message);
+      setMethodError((error as Error).message);
     } finally {
       setBusy(false);
     }
@@ -101,11 +126,14 @@ export function Workspace({ runs, datasets, registry, modelConfigured, selected,
 
   async function pipeline() {
     setBusy(true);
+    setMethodError("");
+    setMethodNotice("");
     try {
       await post(`/runs/${selected}/pipeline`, {});
+      setMethodNotice("已提交六个环节。");
       refresh();
     } catch (error) {
-      fail((error as Error).message);
+      setMethodError((error as Error).message);
     } finally {
       setBusy(false);
     }
@@ -131,6 +159,7 @@ export function Workspace({ runs, datasets, registry, modelConfigured, selected,
       await post(`/runs/${selected}/archive`, {
         version: "v1", task_type: "数据分析", fault_type: "未分类", labels: {},
       });
+      setActionNotice("已保存到项目采集记录数据集。");
       refresh();
     } catch (error) {
       fail((error as Error).message);
@@ -143,6 +172,7 @@ export function Workspace({ runs, datasets, registry, modelConfigured, selected,
     setBusy(true);
     try {
       await post(`/runs/${selected}/observation`, {});
+      setActionNotice("已提交 Opik 同步任务。");
       refresh();
     } catch (error) {
       fail((error as Error).message);
@@ -162,44 +192,35 @@ export function Workspace({ runs, datasets, registry, modelConfigured, selected,
         </div>
         <button className="button primary" onClick={() => setCreating(true)}><Plus size={17} />现场任务</button>
       </div>
-      <div className="run-selector">
-        <label>
-          当前执行
-          <select
-            value={selected}
-            onChange={event => {
-              setSelected(event.target.value);
-              setOffset(0);
-              setSource("");
-              setCallId("");
-              setSearchResults(null);
-            }}
-          >
-            <option value="">选择一次执行</option>
-            {runs.map(item => (
-              <option key={item.id} value={item.id}>
-                {item.title.slice(0, 60)} · {item.mode === "live" ? "现场" : "回放"} · {item.id.slice(0, 8)}
-              </option>
-            ))}
-          </select>
-        </label>
-        {run && <><Badge value={run.mode} /><Badge value={run.state} /><Badge value={run.outcome} /></>}
-      </div>
+      <RunPicker runs={runs} selected={selected} onSelect={setSelected} />
       {!run ? (
-        <Panel title="开始一次执行"><Empty>在数据集中选择公开案例进行回放，或创建现场任务。</Empty></Panel>
+        <Panel title={selected ? "执行详情" : "开始一次执行"}>
+          <Empty>{selected ? "正在读取所选执行。" : "在数据集中选择公开案例进行回放，或创建现场任务。"}</Empty>
+        </Panel>
       ) : (
         <>
+          <nav className="section-nav" aria-label="执行详情导航">
+            <button onClick={() => jumpTo("run-overview")}>任务概况</button>
+            <button onClick={() => jumpTo("run-system")}>系统证据 {evidence?.event_count ? evidence.event_count.toLocaleString() : ""}</button>
+            <button onClick={() => jumpTo("run-methods")}>运行方法</button>
+            <button onClick={() => jumpTo("run-events")}>执行事件</button>
+            <button onClick={() => jumpTo("run-results")}>运行结果</button>
+          </nav>
           <Panel
-            title={run.title} subtitle={run.mode === "live" ? "真实执行" : "历史回放"}
-            actions={(
-              <div className="button-group">
-                <button className="button compact" onClick={publishObservation} disabled={busy}>写入Opik</button>
+            id="run-overview" title={run.title}
+            actions={<div className="button-group"><Badge value={run.mode} /><Badge value={run.state} /><Badge value={run.outcome} /></div>}
+          >
+            <div className="run-actions">
+              <div className="action-group" aria-label="Opik 观测">
+                <button className="button compact" onClick={publishObservation} disabled={busy}><ExternalLink size={15} />写入 Opik</button>
                 {observation && (
                   <a className="button compact" href={observation.output.project_url} target="_blank" rel="noreferrer">打开Opik项目</a>
                 )}
                 {observation?.output.trace_url && <a className="button compact" href={observation.output.trace_url} target="_blank" rel="noreferrer">Opik 调用轨迹</a>}
                 {observation?.output.dataset_url && <a className="button compact" href={observation.output.dataset_url} target="_blank" rel="noreferrer">Opik 数据集</a>}
                 {observation?.output.experiment_url && <a className="button compact" href={observation.output.experiment_url} target="_blank" rel="noreferrer">Opik 实验结果</a>}
+              </div>
+              <div className="action-group" aria-label="产物与归档">
                 <a className="button compact" href={`/api/runs/${selected}/report`}><FileDown size={15} />报告</a>
                 {run.summary.report_created && <a className="button compact" href={`/api/runs/${selected}/artifacts/report.csv`}>下载统计 CSV</a>}
                 <a className="button compact" href={`/api/runs/${selected}/export`}><Download size={15} />原始记录</a>
@@ -209,13 +230,13 @@ export function Workspace({ runs, datasets, registry, modelConfigured, selected,
                   </button>
                 )}
               </div>
-            )}
-          >
+            </div>
+            {actionNotice && <div className="inline-notice" role="status">{actionNotice}</div>}
             <div className="run-facts">
               <div><small>执行编号</small><code>{run.id}</code></div>
               <div><small>建立时间</small><span>{new Date(run.created_at).toLocaleString("zh-CN")}</span></div>
               <div><small>执行模型</small><strong>{run.config.model ?? "历史记录"}</strong></div>
-              <div><small>已完成环节</small><strong>{run.jobs.filter((job: RecordData) => job.state === "succeeded").length}</strong></div>
+              <div><small>方法运行成功</small><strong>{run.jobs.filter((job: RecordData) => job.state === "succeeded" && registry.stages[job.stage]).length}</strong></div>
             </div>
             <div className="run-summary">
               <section><h3>任务输入</h3><p className="preserve-lines">{run.task}</p></section>
@@ -247,13 +268,13 @@ export function Workspace({ runs, datasets, registry, modelConfigured, selected,
             ) : <div className="run-summary"><p>{run.mode === "replay" ? "这次回放没有附带进程内存采样。" : "现场采样在执行结束后显示。"}</p></div>}
           </Panel>
           <Panel
-            title="六个处理环节" subtitle="每个环节独立运行，方法、参数、输入编号和输出均保留。"
+            id="run-methods" title="六个处理环节" subtitle="选择环节和方法，查看输入和运行结果。"
             actions={<button className="button primary" disabled={busy || !modelConfigured}
               title={modelConfigured ? undefined : "服务器尚未配置 DeepSeek 凭据"} onClick={pipeline}><Workflow size={16} />运行六个环节</button>}
           >
             <div className="stage-grid">
               {Object.entries(registry.stages).map(([id, name], index) => (
-                <button className={`stage-card ${stage === id ? "active" : ""}`} key={id} onClick={() => selectStage(id)}>
+                <button className={`stage-card ${stage === id ? "active" : ""}`} aria-pressed={stage === id} key={id} onClick={() => selectStage(id)}>
                   <span className="stage-number">{String(index + 1).padStart(2, "0")}</span>
                   <strong>{String(name)}</strong>
                   <small>{run.jobs.filter((job: RecordData) => job.stage === id && job.state === "succeeded").length} 次已完成</small>
@@ -281,7 +302,7 @@ export function Workspace({ runs, datasets, registry, modelConfigured, selected,
                   ))}
                 </select>
               </label>
-              <button className="button primary" disabled={busy || (method?.needs_model && !modelConfigured)} onClick={launch}><Play size={16} />运行所选方法</button>
+              <button className="button primary" disabled={busy || !method || (method.needs_model && !modelConfigured)} onClick={launch}><Play size={16} />运行所选方法</button>
             </div>
             {method && (
               <div className="method-description">
@@ -294,37 +315,46 @@ export function Workspace({ runs, datasets, registry, modelConfigured, selected,
             )}
             <details>
               <summary>方法参数</summary>
-              <textarea className="code-input" rows={5} value={parameters} onChange={event => setParameters(event.target.value)} />
+              <textarea aria-label="方法参数（JSON）" className="code-input" rows={5} value={parameters} onChange={event => setParameters(event.target.value)} />
             </details>
+            {methodError && <div className="error-banner panel-feedback" role="alert">{methodError}</div>}
+            {methodNotice && <div className="inline-notice" role="status">
+              {methodNotice} <button className="text-button" onClick={() => jumpTo("run-results")}>查看运行结果</button>
+            </div>}
           </Panel>
-          <div className="workspace-columns" id="run-events">
-            <Panel title="执行事件" subtitle="点击事件查看原文、关联编号和采集字段。">
+          <div className="workspace-columns">
+            <Panel id="run-events" title="执行事件" subtitle="展开事件查看原文、调用编号和采集字段。">
               <div className="filters">
                 <select aria-label="事件来源" value={source} onChange={event => { setSource(event.target.value); setCallId(""); setOffset(0); }}>
                   <option value="">全部来源</option><option value="agent">Agent</option><option value="tool">工具</option>
-                  <option value="os">操作系统</option><option value="model">模型请求与回答</option>
+                  <option value="os">操作系统</option><option value="model">模型请求与回答</option><option value="runtime">运行服务</option>
                 </select>
                 {callId && <button className="button compact" onClick={() => { setCallId(""); setOffset(0); }}>清除调用筛选</button>}
-                <span className="muted">{events.total.toLocaleString()} 条</span>
+                {events && <span className="muted">{events.total.toLocaleString()} 条</span>}
               </div>
-              <div className="event-list">{events.items.map((event: RecordData) => <EventRow key={event.event_id} event={event} />)}</div>
-              <div className="pagination">
+              {events ? <div key={eventsPath} className="event-list">
+                {events.items.length ? events.items.map((event: RecordData) => <EventRow key={event.event_id} event={event} />)
+                  : <Empty>当前筛选没有事件。</Empty>}
+              </div> : <Empty>正在读取事件…</Empty>}
+              {events && <div className="pagination">
                 <button className="button compact" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - 100))}>上一页</button>
                 <span>{Math.min(offset + 1, events.total)} — {Math.min(offset + 100, events.total)}</span>
                 <button className="button compact" disabled={offset + 100 >= events.total} onClick={() => setOffset(offset + 100)}>下一页</button>
-              </div>
+              </div>}
             </Panel>
-            <Panel title="各环节运行结果" subtitle="程序错误保留原始信息；模型判断与人工标签分别展示。">
-              <div className="evidence-search">
-                <input value={query} onChange={event => setQuery(event.target.value)} placeholder="检索，例如 EACCES、failed" />
-                <button className="icon-button" title="检索证据" onClick={search} disabled={busy}><Search size={18} /></button>
-              </div>
-              {searchResults && <p className="muted">检索任务已建立：{searchResults.id.slice(0, 8)}</p>}
+            <Panel id="run-results" title="各环节运行结果" subtitle="展开结果查看输出、证据或报错。">
+              <form className="evidence-search" onSubmit={event => { event.preventDefault(); void search(); }}>
+                <input aria-label="证据关键词" value={query} onChange={event => setQuery(event.target.value)} placeholder="例如 EACCES 或 failed" />
+                <button className="button compact" type="submit" disabled={busy || !query.trim()}><Search size={16} />检索</button>
+              </form>
+              {searchResults && <div className="inline-notice" role="status">检索任务已建立 · {searchResults.id.slice(0, 8)}</div>}
               {run.jobs.length === 0 && <Empty>选择一个环节运行，即可查看结果。</Empty>}
               {run.jobs.map((job: RecordData) => (
                 <div key={job.id}>
                   <JobResult job={job} stageName={job.stage === "observe" ? "Opik观测同步" : registry.stages[job.stage] ?? "Agent实际执行"} />
-                  {job.stage === "associate" && job.state === "succeeded" && <RelationshipGraph graph={job.output.graph} />}
+                  {job.stage === "associate" && job.state === "succeeded" && (
+                    <details className="graph-details"><summary>查看跨层关系图</summary><RelationshipGraph graph={job.output.graph} /></details>
+                  )}
                 </div>
               ))}
             </Panel>
@@ -333,7 +363,7 @@ export function Workspace({ runs, datasets, registry, modelConfigured, selected,
       )}
       {creating && (
         <LiveTaskModal
-          datasets={datasets} fail={fail} onClose={() => setCreating(false)}
+          datasets={datasets} onClose={() => setCreating(false)}
           onCreated={id => { setCreating(false); setSelected(id); refresh(); }}
         />
       )}

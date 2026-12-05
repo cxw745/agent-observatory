@@ -1,38 +1,35 @@
 import { useState } from "react";
-import { FileJson, FolderInput, X } from "lucide-react";
+import { FileJson, FolderInput } from "lucide-react";
 import { api } from "../api";
+import { Modal } from "../components";
 
 type Props = {
   onClose: () => void;
-  onImported: () => void;
-  fail: (message: string) => void;
+  onImported: (id: string) => void;
 };
 
-export function DatasetUpload({ onClose, onImported, fail }: Props) {
+export function DatasetUpload({ onClose, onImported }: Props) {
   const [busy, setBusy] = useState(false);
+  const [errorMessage, setErrorMessage] = useState("");
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     setBusy(true);
+    setErrorMessage("");
     try {
-      await api("/datasets/upload", { method: "POST", body: form });
-      onImported();
+      const imported = await api("/datasets/upload", { method: "POST", body: form });
+      onImported(imported.id);
       onClose();
     } catch (error) {
-      fail((error as Error).message);
+      setErrorMessage((error as Error).message);
     } finally {
       setBusy(false);
     }
   }
 
   return (
-    <div className="modal-backdrop">
-      <section className="modal">
-        <div className="modal-header">
-          <h2><FolderInput size={21} />导入数据集</h2>
-          <button className="icon-button" onClick={onClose} aria-label="关闭"><X size={21} /></button>
-        </div>
+    <Modal title={<><FolderInput size={21} />导入数据集</>} busy={busy} onClose={onClose}>
         <form className="modal-content" onSubmit={submit}>
           <label>数据集名称<input name="name" required placeholder="例如：本周故障案例" /></label>
           <label>来源<input name="source" required placeholder="仓库地址或采集来源" /></label>
@@ -54,10 +51,12 @@ export function DatasetUpload({ onClose, onImported, fail }: Props) {
             <FileJson size={25} /><span>选择本地数据文件</span>
             <input type="file" name="file" required accept=".json,.csv" />
           </label>
-          <p className="muted">原始文件保留，人工标签和后续算法输出分别保存。</p>
-          <button className="button primary" disabled={busy} type="submit">{busy ? "正在导入…" : "导入并建立目录"}</button>
+          {errorMessage && <div className="error-banner" role="alert">{errorMessage}</div>}
+          <div className="modal-actions">
+            <button className="button" type="button" onClick={onClose} disabled={busy}>取消</button>
+            <button className="button primary" disabled={busy} type="submit">{busy ? "正在导入…" : "导入并建立目录"}</button>
+          </div>
         </form>
-      </section>
-    </div>
+    </Modal>
   );
 }

@@ -5,17 +5,19 @@ import { Badge, Panel } from "../components";
 type Props = {
   cases: RecordData[];
   registry: RecordData;
+  modelConfigured: boolean;
   onRun: (id: string) => void;
   fail: (message: string) => void;
 };
 
-export function BatchRunner({ cases, registry, onRun, fail }: Props) {
+export function BatchRunner({ cases, registry, modelConfigured, onRun, fail }: Props) {
   const [selected, setSelected] = useState<string[]>([]);
   const [algorithmId, setAlgorithmId] = useState("normalize_filter");
   const [parameters, setParameters] = useState("{}");
   const [batch, setBatch] = useState<RecordData | null>(null);
   const [busy, setBusy] = useState(false);
   const algorithm = registry.algorithms.find((item: RecordData) => item.id === algorithmId);
+  const modelUnavailable = algorithm?.needs_model && !modelConfigured;
   const available = cases.filter(item => item.event_count > 0);
 
   useEffect(() => {
@@ -59,7 +61,8 @@ export function BatchRunner({ cases, registry, onRun, fail }: Props) {
   }
 
   return (
-    <Panel title="批量运行" subtitle="选择当前目录中的案例，使用同一个方法分别运行。每条案例保留独立结果。">
+    <Panel id="dataset-batch" title="批量运行" subtitle="选择本页案例，用同一个方法分别运行。">
+      <div className="batch-body">
       <div className="form-grid">
         <label>
           运行方法
@@ -76,10 +79,10 @@ export function BatchRunner({ cases, registry, onRun, fail }: Props) {
           <textarea className="code-input" rows={3} value={parameters} onChange={event => setParameters(event.target.value)} />
         </label>
       </div>
-      <div className="filters">
-        <button className="button compact" onClick={() => setSelected(available.map(item => item.id))}>选择本页可运行案例</button>
-        <button className="button compact" onClick={() => setSelected([])}>清除选择</button>
-        <span>已选择 {selected.length} 条</span>
+      <div className="batch-toolbar">
+        <button className="button compact" disabled={!available.length} onClick={() => setSelected(available.map(item => item.id))}>选择本页可运行案例</button>
+        <button className="button compact" disabled={!selected.length} onClick={() => setSelected([])}>清除选择</button>
+        <span className="muted">已选择 {selected.length} 条</span>
       </div>
       <div className="batch-cases">
         {available.length === 0 && <p className="muted">本页没有可批量运行的轨迹。可以选择 R-Judge 等带有执行记录的数据集。</p>}
@@ -96,11 +99,12 @@ export function BatchRunner({ cases, registry, onRun, fail }: Props) {
           </label>
         ))}
       </div>
-      <button className="button primary" disabled={busy || selected.length === 0} onClick={submit}>
+      {modelUnavailable && <p className="inline-notice">服务器尚未配置 DeepSeek 凭据。</p>}
+      <button className="button primary" disabled={busy || selected.length === 0 || !algorithm || modelUnavailable} onClick={submit}>
         {busy ? "正在提交…" : "提交批量运行"}
       </button>
       {batch && (
-        <section aria-label="批量运行进度">
+        <section aria-label="批量运行进度" className="batch-progress">
           <h3>{batch.title}</h3>
           <p>共 {batch.total} 条；成功 {batch.succeeded} 条；失败 {batch.failed} 条。</p>
           {batch.jobs.map((job: RecordData) => (
@@ -112,6 +116,7 @@ export function BatchRunner({ cases, registry, onRun, fail }: Props) {
           ))}
         </section>
       )}
+      </div>
     </Panel>
   );
 }

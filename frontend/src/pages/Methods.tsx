@@ -18,7 +18,6 @@ export function Methods({ registry, liveRun, onRun }: {
     <>
       <div className="section-intro">
         <div>
-          <span className="eyebrow">METHOD REGISTRY</span>
           <h1>方法与开源来源</h1>
           <p>方法按环节登记，版本、参数和数据输入在运行记录中保留。</p>
         </div>

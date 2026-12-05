@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { GitCompareArrows, Play } from "lucide-react";
 import { api, post, RecordData } from "../api";
-import { Badge, Empty, JsonView, Panel } from "../components";
+import { Badge, Empty, JsonView, Panel, RunPicker } from "../components";
 
 type Props = {
   runs: RecordData[];
@@ -18,14 +18,19 @@ const stages = {
 };
 
 export function Compare({ runs, modelConfigured, selected, setSelected, tick, fail }: Props) {
-  const [results, setResults] = useState<RecordData[]>([]);
+  const [comparison, setComparison] = useState<{ runId: string; results: RecordData[] } | null>(null);
   const [stage, setStage] = useState("diagnose");
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    if (selected) {
-      api<RecordData[]>(`/runs/${selected}/comparison`).then(setResults).catch(error => fail(error.message));
-    }
+    if (!selected) return;
+    const request = new AbortController();
+    api<RecordData[]>(`/runs/${selected}/comparison`, { signal: request.signal }).then(results => {
+      if (!request.signal.aborted) setComparison({ runId: selected, results });
+    }).catch(error => {
+      if (!request.signal.aborted) fail(error.message);
+    });
+    return () => request.abort();
   }, [selected, tick]);
 
   async function compare() {
@@ -41,29 +46,25 @@ export function Compare({ runs, modelConfigured, selected, setSelected, tick, fa
     }
   }
 
-  const filtered = results.filter(item => item.stage === stage);
+  const filtered = comparison?.runId === selected ? comparison.results.filter(item => item.stage === stage) : [];
   return (
     <>
       <div className="section-intro">
         <div>
-          <span className="eyebrow">METHOD COMPARISON</span><h1>算法结果比较</h1>
-          <p>同一次执行、明确的输入范围和独立保存的原始结果。</p>
+          <h1>算法结果比较</h1>
+          <p>在同一次执行中比较方法的定位结果、耗时和模型用量。</p>
         </div>
         <button className="button primary" onClick={compare} disabled={!selected || busy || !modelConfigured}
           title={modelConfigured ? undefined : "服务器尚未配置 DeepSeek 凭据"}>
           <Play size={16} />运行两项诊断基线
         </button>
       </div>
-      <div className="filters">
-        <select value={selected} onChange={event => setSelected(event.target.value)}>
-          <option value="">选择执行记录</option>
-          {runs.map(item => <option key={item.id} value={item.id}>{item.title.slice(0, 60)} · {item.id.slice(0, 8)}</option>)}
-        </select>
-        <select value={stage} onChange={event => setStage(event.target.value)}>
+      <RunPicker runs={runs} selected={selected} onSelect={setSelected} />
+      <Panel title="运行对照" actions={
+        <select aria-label="处理环节" value={stage} onChange={event => setStage(event.target.value)}>
           {Object.entries(stages).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
         </select>
-      </div>
-      <Panel title="运行对照" subtitle="标签缺失时不计算正确率。模型错误和程序失败保留在列表中。">
+      }>
         <div className="table-wrap">
           <table>
             <thead>
@@ -91,7 +92,9 @@ export function Compare({ runs, modelConfigured, selected, setSelected, tick, fa
             </tbody>
           </table>
         </div>
-        {filtered.length === 0 && <Empty><GitCompareArrows size={28} /><p>当前执行尚无该环节的运行结果。</p></Empty>}
+        {filtered.length === 0 && <Empty><GitCompareArrows size={28} />
+          <p>{!selected ? "请选择要比较的执行。" : comparison?.runId !== selected ? "正在读取运行结果…" : "当前执行尚无该环节的运行结果。"}</p>
+        </Empty>}
       </Panel>
       <div className="comparison-grid">
         {filtered.map(item => (

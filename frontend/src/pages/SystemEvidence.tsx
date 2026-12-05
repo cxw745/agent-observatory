@@ -6,7 +6,7 @@ export function SystemEvidence({ evidence, onInspect }: {
   onInspect: (callId: string) => void;
 }) {
   return (
-    <Panel title="操作系统采集链路" subtitle="按同一次工具调用查看 Linux 原始证据。">
+    <Panel id="run-system" title="操作系统采集链路" subtitle="按同一次工具调用查看 Linux 原始证据。">
       <ol className="capture-flow">
         <li><strong>Agent 调用工具</strong><span>保存工具名称和调用编号</span></li>
         <li><strong>工具进程执行</strong><span>strace 采集系统调用和 PID</span></li>

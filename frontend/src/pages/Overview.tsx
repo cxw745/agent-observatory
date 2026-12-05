@@ -1,4 +1,4 @@
-import { Activity, CheckCheck, Database, FileSearch, Layers, Play, Server, Workflow } from "lucide-react";
+import { Activity, ArrowRight, CheckCheck, Database, FileSearch, Layers, Play, Server, Workflow } from "lucide-react";
 import { RecordData } from "../api";
 import { Badge, Empty, Panel } from "../components";
 
@@ -12,6 +12,7 @@ type Props = {
 };
 
 export function Overview({ overview, runs, registry, health, navigate, onRun }: Props) {
+  const liveRun = runs.find(run => run.mode === "live" && run.outcome === "succeeded");
   const cards = [
     { title: "已登记数据集", value: overview?.datasets, unit: "个", icon: Database },
     { title: "可用案例", value: overview?.cases, unit: "条", icon: Layers },
@@ -21,17 +22,16 @@ export function Overview({ overview, runs, registry, health, navigate, onRun }: 
 
   return (
     <>
-      <div className="section-intro">
+      <div className="section-intro overview-intro">
         <div>
-          <span className="eyebrow">AGENT OBSERVATORY</span><h1>执行观测与故障诊断</h1>
-          <p>回放 Agent 安全事件，核对工具操作与系统证据。</p>
+          <h1>执行观测与故障诊断</h1>
+          <p>回放安全案例，追查 Agent 操作与 Linux 系统证据。</p>
         </div>
-        <button className="button primary" onClick={() => navigate("datasets")}><Database size={17} />浏览数据集</button>
+        <div className="button-group">
+          <button className="button primary" onClick={() => navigate("datasets")}><Database size={17} />浏览数据集</button>
+          {liveRun && <button className="button" onClick={() => onRun(liveRun.id)}><Activity size={17} />查看现场记录</button>}
+        </div>
       </div>
-      <Panel title="安全审计演示">
-        <p>在数据集中打开 R-Judge，选择一条历史案例回放。可以查看 Agent 步骤、工具返回和风险判断，并从工作台打开 Opik。</p>
-        <p>标有「评价任务目录」的数据用于查看正常任务和误拦截对照。现场系统记录在工作台按执行编号查询。</p>
-      </Panel>
       <div className="stat-grid">
         {cards.map(card => (
           <article className="stat-card" key={card.title}>
@@ -40,21 +40,10 @@ export function Overview({ overview, runs, registry, health, navigate, onRun }: 
           </article>
         ))}
       </div>
-      <Panel
-        title="六个处理环节" subtitle="每个环节都有独立的方法、输入输出和运行结果。"
-        actions={<button className="text-button" onClick={() => navigate("workspace")}>打开工作台</button>}
-      >
-        <div className="overview-flow">
-          {Object.entries(registry.stages ?? {}).map(([id, name], index) => (
-            <button key={id} onClick={() => navigate("workspace")}>
-              <span>{String(index + 1).padStart(2, "0")}</span><strong>{String(name)}</strong>
-              <small>{registry.algorithms.filter((item: RecordData) => item.stage === id).length} 项方法</small>
-            </button>
-          ))}
-        </div>
-      </Panel>
       <div className="overview-columns">
-        <Panel title="最近执行" subtitle="公开案例回放和现场任务分别标记。">
+        <Panel title="最近执行" actions={<button className="text-button icon-text" onClick={() => navigate("workspace")}>
+          查看全部 <ArrowRight size={15} />
+        </button>}>
           <div className="recent-runs">
             {runs.slice(0, 6).map(run => (
               <button key={run.id} className="recent-run" onClick={() => onRun(run.id)}>
@@ -63,7 +52,7 @@ export function Overview({ overview, runs, registry, health, navigate, onRun }: 
                   <strong>{run.title}</strong>
                   <small>{new Date(run.created_at).toLocaleString("zh-CN")} · {run.id.slice(0, 8)}</small>
                 </span>
-                <Badge value={run.mode} /><Badge value={run.state} />
+                <Badge value={run.mode} /><Badge value={run.outcome === "unknown" ? run.state : run.outcome} />
               </button>
             ))}
             {runs.length === 0 && <Empty>导入案例后可以建立回放，也可以在工作台创建现场任务。</Empty>}
@@ -76,9 +65,20 @@ export function Overview({ overview, runs, registry, health, navigate, onRun }: 
             <dt><FileSearch size={16} />系统采集</dt><dd>{health?.collector ?? "正在读取"}</dd>
             <dt><Workflow size={16} />已登记方法</dt><dd>{health?.algorithms ?? "—"}</dd>
           </dl>
-          <div className="note">公开记录缺少的系统数据会标记为“未采集”。现场任务保存真实进程与系统调用证据。</div>
         </Panel>
       </div>
+      <Panel title="六个处理环节" actions={<button className="text-button icon-text" onClick={() => navigate("methods")}>
+        查看方法 <ArrowRight size={15} />
+      </button>}>
+        <ol className="overview-flow">
+          {Object.entries(registry.stages).map(([id, name], index) => (
+            <li key={id}>
+              <span>{index + 1}</span><strong>{String(name)}</strong>
+              <small>{registry.algorithms.filter((item: RecordData) => item.stage === id).length} 项方法</small>
+            </li>
+          ))}
+        </ol>
+      </Panel>
       <Panel title="数据分类" subtitle="按照已登记案例的故障类别统计。">
         <div className="category-bars">
           {overview?.fault_types.map((item: RecordData) => (
