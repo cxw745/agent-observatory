@@ -17,6 +17,31 @@ from backend.stages.registry import Context
 from backend.store import now
 
 
+def check_report(context: Context, report: Path) -> dict:
+    group_column = context.run["config"]["group_column"]
+    reference_verified = False
+    for event in context.store.events(context.run["id"], kind="tool_result"):
+        if event.payload["return_code"] != 0:
+            continue
+        if event.actor == "count":
+            reference_verified = False
+        if event.actor == "verify":
+            output = json.loads(event.payload["stdout"])
+            reference_verified = output["result"]["matches_reference"]
+
+    actual = None
+    correct = False
+    if report.exists():
+        source = pd.read_csv(context.run["config"]["source_path"])
+        expected = source.groupby(group_column, dropna=False).size().reset_index(name="count")
+        actual_frame = pd.read_csv(report).sort_values(group_column).reset_index(drop=True)
+        correct = actual_frame.equals(expected)
+        actual = json.loads(actual_frame.to_json(orient="records", double_precision=15))
+    return {"report_created": actual is not None, "task_correct": correct and reference_verified,
+            "reference_verified": reference_verified, "actual_groups": actual,
+            "report_path": str(report) if actual is not None else None}
+
+
 async def execute_task(context: Context, params: dict) -> dict:
     run_id = context.run["id"]
     directory = context.store.directory / "runs" / run_id
@@ -67,23 +92,10 @@ async def execute_task(context: Context, params: dict) -> dict:
                                                       step=tools.step, timestamp=now(), payload={"native_message": record, "purpose": "execution"}))
     finally:
         await model.close()
-    report = directory / "report.csv"
-    group_column = context.run["config"]["group_column"]
-    expected = pd.read_csv(original).groupby(group_column, dropna=False).size().reset_index(name="count").sort_values(group_column).reset_index(drop=True)
-    correct = False
-    actual = None
-    if report.exists():
-        actual_frame = pd.read_csv(report).sort_values(group_column).reset_index(drop=True)
-        correct = actual_frame.equals(expected)
-        actual = actual_frame.to_dict(orient="records")
-    reference_verified = any(event.kind == "tool_result" and event.actor in {"reference", "verify"} and event.payload["return_code"] == 0
-                             for event in context.store.events(run_id) if event.source == "tool")
-    correct = correct and reference_verified
     final_message = final_result.messages[-1].content
-    summary = {"report_created": report.exists(), "task_correct": correct, "reference_verified": reference_verified, "actual_groups": actual,
-               "report_path": str(report) if report.exists() else None,
+    summary = {**check_report(context, directory / "report.csv"),
                "stop_reason": final_result.stop_reason, "collector": "agentsight+strace" if settings.agentsight_binary else "strace",
                "reference_url": reference_url, "tool_calls": tools.step,
                "final_answer": final_message if isinstance(final_message, str) else None}
-    context.store.update_run(run_id, "completed", "succeeded" if correct else "failed", summary)
+    context.store.update_run(run_id, "completed", "succeeded" if summary["task_correct"] else "failed", summary)
     return summary

@@ -4,6 +4,7 @@ from datetime import datetime
 from urllib.parse import quote, urlsplit, urlunsplit
 
 from opik import Opik
+from opik.rest_api.types import ErrorInfo
 from opik.url_helpers import get_dataset_url_by_id, get_experiment_url_by_id, get_project_url_by_id, get_project_url_by_trace_id
 
 from backend.config import settings
@@ -29,6 +30,7 @@ class ObservationPublisher:
         self.store = store
         self.client = create_client()
         self.destination = f"{settings.opik_url}|{settings.opik_project}"
+        self.span_errors: dict[str, dict[str, str]] = {}
 
     def link(self, kind: str, source_id: str) -> dict:
         return self.store.observation_link(self.destination, kind, source_id)
@@ -116,6 +118,9 @@ class ObservationPublisher:
         experiment_ids = self.publish_experiments(run, jobs, case, model_by_job) if case else []
         if not self.client.flush(timeout=60):
             raise TimeoutError("Opik记录发送未在60秒内完成")
+        for span_id, error in self.span_errors.items():
+            self.client.rest_client.spans.update_span(id=span_id, trace_id=trace_id, project_name=settings.opik_project,
+                                                      error_info=ErrorInfo(**error))
         self.client.rest_client.traces.update_trace(id=trace_id, project_name=settings.opik_project, **trace_data)
         remote = self.client.get_trace_content(trace_id)
         if remote.metadata["source_run_id"] != run_id:
@@ -156,6 +161,8 @@ class ObservationPublisher:
             error = job["error"]
             error_info = {"exception_type": "JobExecutionError", "message": error.strip().splitlines()[-1],
                           "traceback": error} if error else None
+            if error_info:
+                self.span_errors[identifier] = error_info
             self.client.span(
                 id=identifier,
                 trace_id=trace_id,
@@ -188,12 +195,14 @@ class ObservationPublisher:
             result = results.get(call_id)
             related = os_events[call_id]
             errors = [event for event in related if event.payload.get("errno")]
+            identifier = self.link("tool", f"{trace_id}:{call_id}" if mode == "replay" else call_id)["remote_id"]
             error_info = None
             if result and result.payload["return_code"] != 0:
                 error_info = {"exception_type": "ProcessExitError", "message": f"退出码：{result.payload['return_code']}",
                               "traceback": result.payload["stderr"]}
+                self.span_errors[identifier] = error_info
             self.client.span(
-                id=self.link("tool", f"{trace_id}:{call_id}" if mode == "replay" else call_id)["remote_id"],
+                id=identifier,
                 trace_id=trace_id,
                 parent_span_id=execution_span,
                 name=call.actor,
