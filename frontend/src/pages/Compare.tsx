@@ -81,7 +81,7 @@ export function Compare({ runs, registry, modelConfigured, selected, setSelected
       </div>
       <RunPicker runs={runs} selected={selected} onSelect={setSelected} />
       {run && !hasStableInput && <p className="inline-notice">执行结束后再提交对照，使用同一份已采集的记录。</p>}
-      <Panel title="运行对照" actions={
+      <Panel id="comparison-results" title="运行对照" actions={
         <select aria-label="处理环节" value={stage} onChange={event => setRequestedStage(event.target.value)}>
           {Object.entries(stages).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
         </select>

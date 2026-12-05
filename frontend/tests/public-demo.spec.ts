@@ -57,6 +57,9 @@ test("窄屏可筛选架构范围并核查 OWASP 风险", async ({ page, request
   await page.setViewportSize({ width: 320, height: 740 });
   await page.goto("./");
   await expect(page.getByRole("heading", { name: "我们做了什么" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "展开架构图" })).toHaveAttribute("aria-expanded", "false");
+  await expect(page.getByRole("navigation", { name: "风险分类", exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "展开架构图" }).click();
   const diagram = page.getByRole("region", { name: "审计架构图" });
   await expect(diagram.locator("svg .connector")).toHaveCount(18);
   const linux = diagram.getByRole("button", { name: "Linux 原始证据", exact: true });
@@ -75,6 +78,8 @@ test("窄屏可筛选架构范围并核查 OWASP 风险", async ({ page, request
   expect(svg.ok()).toBeTruthy();
   expect(await svg.text()).toContain("Demo 标注版");
   await expect(page.getByRole("heading", { name: "为什么这样做" })).toBeVisible();
+  await page.getByRole("navigation", { name: "展示页导航" }).getByRole("link", { name: "风险分类" }).click();
+  await expect(page).toHaveURL(/#categories$/);
   const riskList = page.getByRole("navigation", { name: "风险分类", exact: true });
   await expect(riskList.getByRole("button")).toHaveCount(10);
   await riskList.getByRole("button", { name: /ASI10/ }).click();
@@ -86,4 +91,6 @@ test("窄屏可筛选架构范围并核查 OWASP 风险", async ({ page, request
   await expect(riskList.getByRole("button")).toHaveCount(3);
   await expect(page.getByRole("region", { name: "系统与服务" })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy();
+  await page.goto("./#architecture");
+  await expect(page.getByRole("button", { name: "Linux 原始证据", exact: true })).toBeVisible();
 });

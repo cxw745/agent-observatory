@@ -6,6 +6,13 @@ import { AuditRisks } from "./demo/AuditRisks";
 import { ProductBenefits, ProductCapabilities } from "./demo/ProductSections";
 import "./demo/demo.css";
 
+type ReferenceSection = "architecture" | "categories";
+
+function referenceFromHash(): ReferenceSection | null {
+  const section = window.location.hash.slice(1);
+  return section === "architecture" || section === "categories" ? section : null;
+}
+
 async function readDemoFile<T>(filename: string, signal: AbortSignal): Promise<T> {
   const response = await fetch(`${import.meta.env.BASE_URL}${filename}`, { signal });
   if (!response.ok) throw new Error(`公开记录读取失败（HTTP ${response.status}）`);
@@ -16,11 +23,20 @@ export default function SnapshotApp() {
   const [data, setData] = useState<{ evidence: DemoEvidence; attribution: AttributionCase } | null>(null);
   const [error, setError] = useState("");
   const [activeCase, setActiveCase] = useState(readDemoCase);
+  const [reference, setReference] = useState(referenceFromHash);
 
   useEffect(() => {
     const restoreCase = () => setActiveCase(readDemoCase());
+    const openReferenceFromLink = () => {
+      const section = referenceFromHash();
+      if (section) setReference(section);
+    };
     window.addEventListener("popstate", restoreCase);
-    return () => window.removeEventListener("popstate", restoreCase);
+    window.addEventListener("hashchange", openReferenceFromLink);
+    return () => {
+      window.removeEventListener("popstate", restoreCase);
+      window.removeEventListener("hashchange", openReferenceFromLink);
+    };
   }, []);
 
   useEffect(() => {
@@ -56,13 +72,21 @@ export default function SnapshotApp() {
     document.getElementById("cases-title")?.focus({ preventScroll: true });
   }
 
+  function referenceAction(id: ReferenceSection, label: string) {
+    const expanded = reference === id;
+    return <button type="button" className="button compact reference-action" aria-expanded={expanded}
+      aria-controls={`${id}-reference`} onClick={() => setReference(expanded ? null : id)}>
+      {expanded ? "收起" : label}<ArrowRight size={15} aria-hidden="true" />
+    </button>;
+  }
+
   return (
     <div className="demo-site">
       <header className="demo-header" id="top">
         <a className="demo-brand" href="#top"><Activity size={20} /><span>Agent Observatory</span></a>
         <nav aria-label="展示页导航">
-          <a href="#cases">案例演示</a><a href="#capabilities">工作台能力</a>
-          <a href="#architecture">审计架构</a><a href="#categories">风险分类</a>
+          <a href="#capabilities">工作台能力</a><a href="#architecture" onClick={() => setReference("architecture")}>审计架构</a>
+          <a href="#categories" onClick={() => setReference("categories")}>风险分类</a><a href="#cases">案例演示</a>
         </nav>
       </header>
       <main className="demo-main">
@@ -72,7 +96,7 @@ export default function SnapshotApp() {
             <p>从用户任务和工具调用查到 Linux 系统证据，找出风险或故障发生在哪一步。</p>
             <div className="demo-hero-actions">
               <a className="button primary" href="#cases">查看真实案例 <ArrowDownRight size={17} /></a>
-              <a className="button" href="#architecture">查看产品架构 <ArrowRight size={17} /></a>
+              <a className="button" href="#architecture" onClick={() => setReference("architecture")}>查看产品架构 <ArrowRight size={17} /></a>
             </div>
           </div>
           {data && <aside className="demo-hero-evidence" aria-label="现场采集仪表">
@@ -85,6 +109,19 @@ export default function SnapshotApp() {
           </aside>}
         </section>
 
+        <ProductCapabilities onCase={openCase} />
+        <div className="demo-reference-group">
+          <AuditArchitecture onCase={openCase} expanded={reference === "architecture"}
+            headingAction={referenceAction("architecture", "展开架构图")} />
+          <AuditRisks onCase={openCase} expanded={reference === "categories"}
+            headingAction={referenceAction("categories", "展开风险分类")} />
+        </div>
+
+        <section className="demo-section demo-introduction" aria-labelledby="demo-product-title">
+          <h2 id="demo-product-title">我们做了什么</h2>
+          <p>把 Agent 的应用记录、工具操作和 Linux 系统证据对应到同一次任务。既能回放历史案例，也能核对现场报告和方法结果。</p>
+        </section>
+
         <section className="demo-section" id="cases" aria-labelledby="cases-title">
           <header className="demo-section-heading"><h2 id="cases-title" tabIndex={-1}>案例演示</h2>
             <p>查看真实系统事件、授权拒绝、历史风险判断和归因对照。公开页读取已发布记录。</p>
@@ -93,13 +130,6 @@ export default function SnapshotApp() {
           {!data && !error && <p role="status">正在读取公开记录…</p>}
           {data && <CaseExplorer evidence={data.evidence} attribution={data.attribution} selected={activeCase} onSelect={selectCase} />}
         </section>
-        <section className="demo-section demo-introduction" aria-labelledby="demo-product-title">
-          <h2 id="demo-product-title">我们做了什么</h2>
-          <p>在同一个工作台里管理案例、运行 Agent、查阅系统证据，并比较不同方法的判断。历史案例可以回放，现场任务可以核对报告和实际操作。</p>
-        </section>
-        <ProductCapabilities onCase={openCase} />
-        <AuditArchitecture onCase={openCase} />
-        <AuditRisks onCase={openCase} />
         <ProductBenefits />
       </main>
       <footer className="demo-footer">

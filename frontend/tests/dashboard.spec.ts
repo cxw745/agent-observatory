@@ -51,6 +51,7 @@ test("工作台从架构图打开真实系统证据与指定算法环节", async
 test("公开数据、案例回放、六环节与来源页面使用真实后端", async ({ page, request }) => {
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "执行观测与故障诊断", exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "运行计数" })).toBeVisible();
   await expect(page.locator(".environment").getByText("12", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "数据集管理", exact: true }).click();
   await page.getByLabel("审计方向").selectOption("reliability");

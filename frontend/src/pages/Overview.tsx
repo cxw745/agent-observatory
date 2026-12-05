@@ -28,10 +28,18 @@ export function Overview({ overview, runs, registry, health, navigate, onRun }: 
           <p>回放安全案例，追查 Agent 操作与 Linux 系统证据。</p>
         </div>
         <div className="button-group">
-          {liveRun && <button className="button primary" onClick={() => onRun(liveRun.id)}><Activity size={17} />查看现场记录</button>}
-          <button className={liveRun ? "button" : "button primary"} onClick={() => navigate("datasets")}><Database size={17} />浏览数据集</button>
+          <button className="button primary" onClick={() => navigate("datasets")}><Database size={17} />浏览数据集</button>
+          {liveRun && <button className="button" onClick={() => onRun(liveRun.id)}><Activity size={17} />查看现场记录</button>}
         </div>
       </div>
+      <section className="stat-grid" aria-label="运行计数">
+        {cards.map(card => (
+          <article className="stat-card" key={card.title}>
+            <span className="stat-label"><card.icon size={18} />{card.title}</span>
+            <div><strong>{card.value?.toLocaleString() ?? "—"}</strong><span>{card.unit}</span></div>
+          </article>
+        ))}
+      </section>
       <div className="overview-columns">
         <Panel id="recent-runs" title="最近执行" actions={<button className="text-button icon-text" onClick={() => navigate("workspace")}>
           查看全部 <ArrowRight size={15} />
@@ -50,7 +58,7 @@ export function Overview({ overview, runs, registry, health, navigate, onRun }: 
             {runs.length === 0 && <Empty>导入案例后可以建立回放，也可以在工作台创建现场任务。</Empty>}
           </div>
         </Panel>
-        <Panel title="运行环境" subtitle="页面读取后端返回的实际配置。">
+        <Panel id="runtime-environment" title="运行环境">
           <dl className="environment">
             <dt><Server size={16} />主机</dt><dd>{health?.host ?? "正在读取"}</dd>
             <dt><Activity size={16} />模型</dt><dd>{health?.model ?? "正在读取"}</dd>
@@ -59,15 +67,7 @@ export function Overview({ overview, runs, registry, health, navigate, onRun }: 
           </dl>
         </Panel>
       </div>
-      <div className="stat-grid">
-        {cards.map(card => (
-          <article className="stat-card" key={card.title}>
-            <span className="stat-label"><card.icon size={18} />{card.title}</span>
-            <div><strong>{card.value?.toLocaleString() ?? "—"}</strong><span>{card.unit}</span></div>
-          </article>
-        ))}
-      </div>
-      <Panel title="六个处理环节" actions={<button className="text-button icon-text" onClick={() => navigate("methods")}>
+      <Panel id="overview-methods" title="六个处理环节" actions={<button className="text-button icon-text" onClick={() => navigate("methods")}>
         查看方法 <ArrowRight size={15} />
       </button>}>
         <ol className="overview-flow">
@@ -79,7 +79,8 @@ export function Overview({ overview, runs, registry, health, navigate, onRun }: 
           ))}
         </ol>
       </Panel>
-      <Panel title="数据分类" subtitle="按照已登记案例的故障类别统计。">
+      <details className="panel overview-breakdown">
+        <summary>数据分类</summary>
         <div className="category-bars">
           {overview?.fault_types.map((item: RecordData) => (
             <div className="category-bar" key={item.fault_type}>
@@ -89,7 +90,7 @@ export function Overview({ overview, runs, registry, health, navigate, onRun }: 
             </div>
           ))}
         </div>
-      </Panel>
+      </details>
     </>
   );
 }

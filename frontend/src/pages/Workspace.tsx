@@ -232,11 +232,11 @@ export function Workspace({ runs, datasets, registry, modelConfigured, selected,
         <>
           <nav className="section-nav" aria-label="执行详情导航">
             <button onClick={() => jumpTo("run-overview")}>任务概况</button>
+            <button onClick={() => jumpTo("run-opik")}>Opik 观测</button>
             <button onClick={() => jumpTo("run-system")}>系统证据 {evidence?.event_count ? evidence.event_count.toLocaleString() : ""}</button>
             <button onClick={() => jumpTo("run-methods")}>运行方法</button>
             <button onClick={() => jumpTo("run-events")}>执行事件</button>
             <button onClick={() => jumpTo("run-results")}>运行结果</button>
-            <button onClick={() => jumpTo("run-opik")}>Opik 观测</button>
           </nav>
           <Panel
             id="run-overview" title={run.title}
@@ -284,6 +284,7 @@ export function Workspace({ runs, datasets, registry, modelConfigured, selected,
               <details><summary>任务结果与采集记录</summary><JsonView value={run.summary} /></details>
             )}
           </Panel>
+          <ObservationPanel key={run.id} runId={run.id} observation={observation} busy={busy} onSync={publishObservation} />
           <SystemEvidence evidence={evidence} onInspect={inspectSystemEvents} />
           <Panel title="进程内存" subtitle="Linux AgentSight 采样。RSS 峰值按进程统计，单位为 MiB。">
             {resources?.available ? (
@@ -390,7 +391,6 @@ export function Workspace({ runs, datasets, registry, modelConfigured, selected,
               ))}
             </Panel>
           </div>
-          <ObservationPanel key={run.id} runId={run.id} observation={observation} busy={busy} onSync={publishObservation} />
         </>
       )}
       {creating && (

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { ArrowRight, ExternalLink } from "lucide-react";
 import type { DemoCaseId } from "./CaseExplorer";
 
@@ -52,7 +52,11 @@ const reliability: Entry[] = [
     coverage: "已有公开故障轨迹和归因结果对照。", caseId: "attribution", caseLabel: "查看归因方法对比" },
 ];
 
-export function AuditRisks({ onCase }: { onCase: (id: DemoCaseId) => void }) {
+export function AuditRisks({ onCase, expanded = true, headingAction }: {
+  onCase: (id: DemoCaseId) => void;
+  expanded?: boolean;
+  headingAction?: ReactNode;
+}) {
   const [mode, setMode] = useState<"security" | "reliability">("security");
   const [selected, setSelected] = useState(security[2]);
   const entries = mode === "security" ? security : reliability;
@@ -63,12 +67,14 @@ export function AuditRisks({ onCase }: { onCase: (id: DemoCaseId) => void }) {
   }
 
   return (
-    <section className="demo-section" id="categories" aria-labelledby="categories-title">
+    <section className={`demo-section${headingAction ? " demo-reference" : ""}`} id="categories"
+      data-tone="risk" data-expanded={expanded} aria-labelledby="categories-title">
       <header className="demo-section-heading">
-        <h2 id="categories-title">风险分类与核查证据</h2>
-        <p>安全审计核对授权边界，可靠性诊断定位任务失败。Linux 的权限错误还需要结合实际授权判断。</p>
+        <div><h2 id="categories-title">风险分类与核查证据</h2>
+          <p>按安全风险和可靠性故障选择分类，查看判断所需的证据。</p></div>
+        {headingAction}
       </header>
-      <div className="demo-instrument risk-console">
+      <div className="demo-instrument risk-console" id="categories-reference" hidden={!expanded}>
         <nav className="demo-switcher" aria-label="选择审计方向">
           <button aria-pressed={mode === "security"} onClick={() => switchMode("security")}>安全风险 · 10 项</button>
           <button aria-pressed={mode === "reliability"} onClick={() => switchMode("reliability")}>可靠性故障 · 3 项</button>
