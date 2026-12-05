@@ -46,10 +46,15 @@ test("窄屏可筛选架构范围并核查 OWASP 风险", async ({ page, request
   await page.setViewportSize({ width: 320, height: 740 });
   await page.goto("./");
   await expect(page.getByRole("heading", { name: "我们做了什么" })).toBeVisible();
-  await page.getByRole("button", { name: /Linux 原始证据/ }).click();
+  const diagram = page.getByRole("region", { name: "审计架构图" });
+  await expect(diagram.locator("svg .connector")).toHaveCount(18);
+  const linux = diagram.getByRole("button", { name: "Linux 原始证据", exact: true });
+  await linux.focus();
+  await linux.press("Enter");
   const architecture = page.getByRole("region", { name: "Linux 原始证据", exact: true });
   await expect(architecture).toContainText("strace");
   await expect(architecture).toContainText("AgentSight");
+  await expect(architecture).toContainText("开源复用");
   await page.getByRole("button", { name: /签名与防篡改存储/ }).click();
   await expect(page.getByRole("region", { name: "签名与防篡改存储", exact: true })).toContainText("设计预留");
   await page.getByRole("button", { name: "只看当前覆盖", exact: true }).click();

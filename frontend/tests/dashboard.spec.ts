@@ -1,6 +1,29 @@
 import { expect, test } from "@playwright/test";
 import path from "node:path";
 
+test("工作台从架构图打开真实系统证据与指定算法环节", async ({ page }) => {
+  await page.goto("/#page=overview&run=3a8f66afdb214464986fa7a24044fa63");
+  await expect(page.getByText("cxw-745", { exact: true }).first()).toBeVisible();
+  await page.getByRole("button", { name: "审计架构", exact: true }).click();
+  await page.getByRole("button", { name: "Linux 原始证据", exact: true }).click();
+  await page.getByRole("button", { name: "前往对应模块", exact: true }).click();
+  await expect(page).toHaveURL(/section=run-system/);
+  await expect(page.getByRole("heading", { name: "操作系统采集链路", exact: true })).toBeInViewport();
+  await expect(page.getByRole("link", { name: "下载 strace 原文" }).first()).toBeVisible();
+
+  await page.getByRole("button", { name: "审计架构", exact: true }).click();
+  await page.getByRole("button", { name: "风险与系统规则", exact: true }).click();
+  await page.getByRole("button", { name: "前往对应模块", exact: true }).click();
+  await expect(page).toHaveURL(/section=run-methods&stage=risk/);
+  await expect(page.getByRole("button", { name: /风险与异常检测/ })).toHaveAttribute("aria-pressed", "true");
+  const retrieval = page.getByRole("button", { name: /证据检索/ });
+  await retrieval.click();
+  const refreshed = page.waitForResponse(response => response.url().endsWith("/api/algorithms") && response.ok());
+  await page.getByRole("button", { name: "刷新数据", exact: true }).click();
+  await refreshed;
+  await expect(retrieval).toHaveAttribute("aria-pressed", "true");
+});
+
 test("公开数据、案例回放、六环节与来源页面使用真实后端", async ({ page, request }) => {
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "执行观测与故障诊断", exact: true })).toBeVisible();

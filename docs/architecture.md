@@ -2,7 +2,9 @@
 
 核查日期：2026年12月5日。
 
-[全链路审计图 · Demo 标注版](../frontend/public/audit-chain.svg)沿用原图的六个环节和五层结构，分别标注当前功能、复用证据源和设计预留。[产品说明](product-walkthrough.md)解释部署位置、数据链路和审计用途。
+[全链路审计图 · Demo 标注版](../frontend/public/audit-chain.svg)沿用原图的六个环节和五层结构。实线传递证据，虚线连接查询、反馈和预留能力。公开页和工作台使用同一张 SVG。工作台可从节点进入证据、数据集、Opik 或对应算法环节。[产品说明](product-walkthrough.md)
+
+图中蓝色标出开源复用，例如 strace 和 AgentSight。绿色标出平台自研，例如受控工具、事件接收和复核流程。淡紫色标出开源加平台适配，例如 AutoGen 与模型网关、SQLite 与归档、Opik 与工作台摘要、Who&When 与结果比较。虚线框单独标明设计预留。
 
 ## 与原图的对应关系
 

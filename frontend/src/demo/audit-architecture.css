@@ -1,0 +1,30 @@
+.diagram-console { min-width: 0; padding: clamp(10px, 2.2vw, 19px); border-radius: 11px;
+  background: var(--surface); border: 1px solid var(--metal-edge); box-shadow: var(--metal-shadow); }
+.diagram-controls, .diagram-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 11px; }
+.diagram-controls { justify-content: space-between; }
+.diagram-controls .button[aria-pressed="true"] { background: var(--accent-light); color: var(--accent-hover); border-color: #5f9f96; }
+.diagram-legend span, .bench-status { border: 1px solid #bdcddb; border-radius: 5px; padding: 2px 7px; font-size: .75rem; }
+.diagram-legend [data-origin="open"], .bench-status[data-origin="open"] { color: #2d597b; background: #e5f1fb; border-color: #8fb2ce; }
+.diagram-legend [data-origin="project"], .bench-status[data-origin="project"] { color: #205e53; background: #e4f2ef; border-color: #8dbbb1; }
+.diagram-legend [data-origin="combined"], .bench-status[data-origin="combined"] { color: #514873; background: #eeedf8; border-color: #aaa4c4; }
+.diagram-legend [data-status="planned"], .bench-status[data-status="planned"] { border-style: dashed; color: var(--muted); }
+.diagram-scroll { overflow: auto; border: 1px solid var(--line); border-radius: 7px; background: var(--recess); }
+.diagram-canvas svg { display: block; width: 100%; min-width: 920px; height: auto; }
+.diagram-canvas svg [data-module] { cursor: pointer; }
+.diagram-canvas svg [data-module] text { pointer-events: none; }
+.diagram-canvas svg [data-module]:is(:hover, :focus-visible, [aria-pressed="true"]) > .node { stroke-width: 2.8; }
+.diagram-canvas svg [data-module][aria-pressed="true"] > .node { stroke: #195b84; }
+.diagram-canvas svg [data-module]:active > .node { fill-opacity: .68; }
+.diagram-canvas[data-scope="current"] svg [data-planned] { display: none; }
+.diagram-select { max-width: 26rem; margin-top: 12px; }
+.diagram-detail { display: grid; grid-template-columns: minmax(156px, .65fr) minmax(0, 1.9fr) auto;
+  gap: 12px; align-items: start; padding: 14px 2px 0; }
+.diagram-detail h3 { margin: 0 0 6px; }
+.diagram-detail dl { display: grid; grid-template-columns: 2.5em minmax(0, 1fr); gap: 5px 8px; margin: 0; font-size: .87rem; }
+.diagram-detail dd { margin: 0; color: var(--muted); }
+.app-shell #architecture { margin-top: 0; }
+
+@media (max-width: 760px) {
+  .diagram-detail { grid-template-columns: minmax(0, 1fr); }
+  .diagram-detail .button { justify-self: start; }
+}

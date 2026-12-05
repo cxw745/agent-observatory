@@ -15,6 +15,7 @@
 | 页面 | 可以完成的操作 |
 | --- | --- |
 | 运行总览 | 查看数据数量、近期任务、采集配置和方法数量 |
+| 审计架构 | 查看原图六环节和五层的连线，按开源、自研与适配查看分工，进入对应模块验收 |
 | 数据集管理 | 导入JSON或CSV、查看原文、修改分类与标签、批量运行 |
 | 执行与处理 | 固定步骤、Agent 或批量采集。查看应用轨迹、系统事件、资源样本和原文，归档并回放 |
 | 算法结果比较 | 在同一执行上比较所选方法和证据范围，查看标签命中、耗时及模型用量 |
@@ -67,7 +68,7 @@ uv run python -m uvicorn backend.main:app --host 127.0.0.1 --port 8765
 | [部署、数据与产品说明](docs/product-walkthrough.md) | 服务器分工、数据质量、Opik页面与Agent审计区别 |
 | [安全演示说明](docs/security-demo.md) | 安全案例、已验证功能、现场采集的后续内容 |
 | [接口与演示范围](docs/interface-audit.md) | 现场任务、历史回放、进程内存及已提供的接口 |
-| [全链路审计 SVG](frontend/public/audit-chain.svg) | 六环节与五层结构，标明 Demo 功能、Linux 证据源和设计预留 |
+| [全链路审计 SVG](frontend/public/audit-chain.svg) | 六环节、五层结构与流程连线，标明开源、自研、适配和设计预留 |
 | [现成平台复用](docs/platform-reuse.md) | Opik复用范围、接口分工和不调用模型的验证安排 |
 | [部署与演示](docs/operations.md) | 服务器部署、模型连接、演示与验证命令 |
 | [现场采集与跨层证据](docs/cross-layer-collection.md) | 手动执行、批量采集、Opik 内嵌与算法比较 |

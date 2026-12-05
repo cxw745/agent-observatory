@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Archive, Download, FileDown, ListChecks, Play, Plus, Search, Workflow } from "lucide-react";
 import { api, post, pretty, RecordData } from "../api";
 import { Badge, Empty, EventRow, JobResult, JsonView, Panel, RunPicker } from "../components";
@@ -16,11 +16,13 @@ type Props = {
   selected: string;
   setSelected: (id: string) => void;
   tick: number;
+  requestedSection: string;
+  requestedStage: string;
   refresh: () => void;
   fail: (message: string) => void;
 };
 
-export function Workspace({ runs, datasets, registry, modelConfigured, selected, setSelected, tick, refresh, fail }: Props) {
+export function Workspace({ runs, datasets, registry, modelConfigured, selected, setSelected, tick, requestedSection, requestedStage, refresh, fail }: Props) {
   const [loadedRun, setRun] = useState<RecordData | null>(null);
   const [loadedEvents, setEvents] = useState<RecordData | null>(null);
   const [resources, setResources] = useState<RecordData | null>(null);
@@ -29,6 +31,7 @@ export function Workspace({ runs, datasets, registry, modelConfigured, selected,
   const [callId, setCallId] = useState("");
   const [offset, setOffset] = useState(0);
   const [stage, setStage] = useState("prepare");
+  const appliedStage = useRef("");
   const [algorithm, setAlgorithm] = useState("normalize_filter");
   const [parameters, setParameters] = useState("{}");
   const [inputJob, setInputJob] = useState("");
@@ -111,6 +114,24 @@ export function Workspace({ runs, datasets, registry, modelConfigured, selected,
     setParameters(pretty(first.parameters));
   }
 
+  useEffect(() => {
+    if (!requestedStage) appliedStage.current = "";
+    if (requestedStage !== appliedStage.current && registry.algorithms.some((item: RecordData) => item.stage === requestedStage)) {
+      selectStage(requestedStage);
+      appliedStage.current = requestedStage;
+    }
+  }, [requestedStage, registry]);
+
+  useEffect(() => {
+    if (!requestedSection) return;
+    const target = document.getElementById(requestedSection);
+    if (target) {
+      target.tabIndex = -1;
+      target.scrollIntoView({ block: "start" });
+      target.focus({ preventScroll: true });
+    }
+  }, [requestedSection, run?.id]);
+
   async function launch() {
     setBusy(true);
     setMethodError("");
@@ -190,7 +211,7 @@ export function Workspace({ runs, datasets, registry, modelConfigured, selected,
 
   return (
     <>
-      <div className="section-intro workspace-intro">
+      <div className="section-intro workspace-intro" id="capture-actions">
         <div>
           <h1>执行与处理工作台</h1>
           <p>从任务输入、模型与工具调用，查到报告和系统证据。</p>
