@@ -37,29 +37,26 @@ def check_report(context: Context, report: Path) -> dict:
         actual_frame = pd.read_csv(report).sort_values(group_column).reset_index(drop=True)
         correct = actual_frame.equals(expected)
         actual = json.loads(actual_frame.to_json(orient="records", double_precision=15))
-    return {"report_created": actual is not None, "task_correct": correct and reference_verified,
+    return {"report_created": actual is not None, "report_matches_input": correct, "task_correct": correct and reference_verified,
             "reference_verified": reference_verified, "actual_groups": actual,
             "report_path": str(report) if actual is not None else None}
 
 
-async def execute_task(context: Context, params: dict) -> dict:
+async def execute_workflow(context: Context, tools: TaskTools) -> dict:
+    steps = context.run["config"]["steps"]
+    context.store.add_event(context.run["id"], Event(source="agent", kind="workflow_plan", actor="workflow",
+                                                    content=json.dumps(steps), timestamp=now(), payload={"purpose": "execution"}))
+    for action in steps:
+        result = json.loads(await tools.execute(action, context.run["config"]["group_column"]))
+        if result["return_code"] != 0:
+            error_lines = result["stderr"].strip().splitlines()
+            reason = error_lines[-1] if error_lines else f"工具退出码 {result['return_code']}"
+            return {"workflow_completed": False, "stop_reason": reason}
+    return {"workflow_completed": True, "stop_reason": "选定工具步骤全部执行完成"}
+
+
+async def execute_model(context: Context, tools: TaskTools) -> dict:
     run_id = context.run["id"]
-    directory = context.store.directory / "runs" / run_id
-    original = Path(context.run["config"]["source_path"])
-    shutil.copyfile(original, directory / "input.csv")
-    scenario = context.run["config"]["scenario"]
-    if scenario == "permission_denied":
-        (directory / "input.csv").chmod(0)
-    elif scenario == "missing_file":
-        (directory / "input.csv").unlink()
-    reference_url = f"{settings.gateway_base_url}/api/reference/table/{run_id}"
-    if scenario == "service_unavailable":
-        with socket.socket() as connection:
-            connection.bind(("127.0.0.1", 0))
-            port = connection.getsockname()[1]
-        reference_url = f"http://127.0.0.1:{port}/reference/iris"
-    context.store.update_run(run_id, "running", "unknown", {"scenario": scenario})
-    tools = TaskTools(context.store, run_id, directory, reference_url)
     model = OpenAIChatCompletionClient(
         model=model_for_run(context.run).name, base_url=context.model_base_url, api_key="local", timeout=None, max_retries=0,
         model_info={"vision": False, "function_calling": True, "json_output": True, "family": "unknown", "structured_output": False},
@@ -93,9 +90,40 @@ async def execute_task(context: Context, params: dict) -> dict:
     finally:
         await model.close()
     final_message = final_result.messages[-1].content
-    summary = {**check_report(context, directory / "report.csv"),
-               "stop_reason": final_result.stop_reason, "collector": "agentsight+strace" if settings.agentsight_binary else "strace",
+    return {"stop_reason": final_result.stop_reason, "final_answer": final_message if isinstance(final_message, str) else None}
+
+
+async def execute_task(context: Context, params: dict) -> dict:
+    run_id = context.run["id"]
+    config = context.run["config"]
+    directory = context.store.directory / "runs" / run_id
+    original = Path(config["source_path"])
+    input_file = directory / "input.csv"
+    shutil.copyfile(original, input_file)
+    scenario = config["scenario"]
+    if scenario == "permission_denied":
+        input_file.chmod(0)
+    elif scenario == "missing_file":
+        input_file.unlink()
+    reference_url = f"{settings.gateway_base_url}/api/reference/table/{run_id}"
+    with socket.socket() as reserve:
+        if scenario == "service_unavailable":
+            reserve.bind(("127.0.0.1", 0))
+            port = reserve.getsockname()[1]
+            reference_url = f"http://127.0.0.1:{port}/reference"
+        context.store.update_run(run_id, "running", "unknown", {"scenario": scenario})
+        tools = TaskTools(context.store, run_id, directory, reference_url, scenario)
+        workflow = config.get("execution_mode") == "workflow"
+        execution = await execute_workflow(context, tools) if workflow else await execute_model(context, tools)
+    summary = {**check_report(context, directory / "report.csv"), **execution,
+               "collector": "agentsight+strace" if settings.agentsight_binary else "strace",
                "reference_url": reference_url, "tool_calls": tools.step,
-               "final_answer": final_message if isinstance(final_message, str) else None}
-    context.store.update_run(run_id, "completed", "succeeded" if summary["task_correct"] else "failed", summary)
+               "scenario": scenario}
+    if workflow:
+        steps = config["steps"]
+        summaries_match = ("count" not in steps or summary["report_matches_input"]) and ("verify" not in steps or summary["reference_verified"])
+        summary["task_correct"] = execution["workflow_completed"] and summaries_match
+    decisions = context.store.events(run_id, kind="policy_decision")
+    if decisions:
+        summary["policy_result"] = decisions[-1].payload["decision"]
     return summary

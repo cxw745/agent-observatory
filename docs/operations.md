@@ -36,9 +36,9 @@ sudo systemctl enable --now cxw-agent-observatory.service
 
 ## 演示步骤
 
-在工作台选择「现场任务」，选择 CSV 和执行模型。当前由单 Agent 执行表格任务，结果页可以下载统计 CSV 并查看进程内存。打开「操作系统采集链路」，按工具调用查看事件和下载 strace 原文。由现场任务归档的回放使用同一份系统原文。
+在工作台选择「现场任务」，可以选择固定工具步骤、DeepSeek Agent 或批量采集。打开「操作系统采集链路」，按工具调用查看事件和下载 strace 原文。由现场任务归档的回放还可查看采集到的资源样本。[现场采集说明](cross-layer-collection.md)
 
-DeepSeek 从服务器的 `OBS_DEEPSEEK_API_KEY` 读取凭据，默认使用 `deepseek-flash`。配置后重启服务。未配置时，历史回放和不需要模型的方法仍可使用。
+DeepSeek 默认使用 `deepseek-flash`。在服务器运行 `.venv-platform/bin/python -m scripts.configure_deepseek`，可通过隐藏输入验证并更新默认凭据。配置后生效。未配置时仍可按固定步骤采集、回放和运行无需模型的方法。
 
 安全演示按[安全演示说明](security-demo.md)进行。以下Who&When与Iris步骤用于可靠性诊断和采集功能检查。
 

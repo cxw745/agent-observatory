@@ -42,7 +42,7 @@ export function Datasets({ initialDataset, datasets, registry, modelConfigured, 
   const selectedDataset = datasets.find(item => item.id === dataset);
   const publishedCount = selectedDataset?.metadata.published_count;
   const libraryNeedle = libraryQuery.trim().toLowerCase();
-  const library = datasets.filter(item => (!domain || item.audit_domain === domain)
+  const library = datasets.filter(item => (!domain || item.audit_domain === domain || item.case_domains?.includes(domain))
     && (!libraryNeedle || `${item.name} ${item.source}`.toLowerCase().includes(libraryNeedle)));
 
   useEffect(() => {

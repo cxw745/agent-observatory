@@ -147,10 +147,15 @@ class Store:
     def list_datasets(self) -> list[dict]:
         with self.connect() as db:
             rows = db.execute(f"""
-                SELECT d.*, COUNT(c.id) AS case_count, {DATASET_DOMAIN_SQL} AS audit_domain FROM datasets d
+                SELECT d.*, COUNT(c.id) AS case_count, {DATASET_DOMAIN_SQL} AS audit_domain,
+                       GROUP_CONCAT(DISTINCT json_extract(c.labels, '$.audit_domain')) AS case_domains FROM datasets d
                 LEFT JOIN cases c ON c.dataset_id=d.id GROUP BY d.id ORDER BY d.created_at
             """).fetchall()
-        return [self.decode(dict(row)) for row in rows]
+        datasets = [self.decode(dict(row)) for row in rows]
+        for dataset in datasets:
+            domains = dataset["case_domains"]
+            dataset["case_domains"] = domains.split(",") if domains else []
+        return datasets
 
     def list_cases(self, dataset_id=None, outcome=None, fault_type=None, task_type=None, search=None, limit=100, offset=0, audit_domain=None):
         clauses = []
@@ -163,7 +168,7 @@ class Store:
             clauses.append("(c.title LIKE ? OR c.question LIKE ?)")
             values.extend([f"%{search}%", f"%{search}%"])
         if audit_domain:
-            clauses.append(f"{DATASET_DOMAIN_SQL}=?")
+            clauses.append(f"COALESCE(json_extract(c.labels, '$.audit_domain'), {DATASET_DOMAIN_SQL})=?")
             values.append(audit_domain)
         condition = " WHERE " + " AND ".join(clauses) if clauses else ""
         with self.connect() as db:
@@ -197,6 +202,27 @@ class Store:
         with self.connect() as db:
             rows = db.execute("SELECT r.*, (SELECT COUNT(*) FROM events e WHERE e.run_id=r.id) AS event_count FROM runs r ORDER BY created_at DESC").fetchall()
         return [self.decode(dict(row)) for row in rows]
+
+    def enqueue_live_runs(self, plans: list[dict], batch: dict | None = None) -> list[dict]:
+        entries = [(uuid4().hex, uuid4().hex, plan) for plan in plans]
+        for run_id, _, _ in entries:
+            (self.directory / "runs" / run_id).mkdir()
+        with self.connect() as db:
+            for run_id, job_id, plan in entries:
+                timestamp = now()
+                db.execute("""INSERT INTO runs(id,case_id,title,mode,state,outcome,task,config,summary,created_at,updated_at)
+                              VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
+                           (run_id, plan["case_id"], plan["title"], "live", "ready", "unknown",
+                            plan["task"], encode(plan["config"]), "{}", timestamp, timestamp))
+                db.execute("""INSERT INTO jobs(id,run_id,stage,algorithm,params,input_event_ids,state,created_at)
+                              VALUES (?,?,'execute',?,'{}','[]','queued',?)""",
+                           (job_id, run_id, plan["config"]["execution_mode"], timestamp))
+            if batch is not None:
+                job_ids = [job_id for _, job_id, _ in entries]
+                db.execute("INSERT INTO batches VALUES (?,?,?,?,?,?,?)",
+                           (batch["id"], batch["title"], "execute", batch["params"]["execution_mode"],
+                            encode(batch["params"]), encode(job_ids), now()))
+        return [{"id": run_id, "execution_job_id": job_id} for run_id, job_id, _ in entries]
 
     def update_run(self, run_id: str, state: str, outcome: str, summary: dict):
         with self.connect() as db:

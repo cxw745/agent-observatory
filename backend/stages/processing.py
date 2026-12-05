@@ -74,7 +74,9 @@ async def system_rules(context: Context, params: dict) -> dict:
         if event.payload.get("errno"):
             reasons.append(f"系统错误：{event.payload['errno']}")
         return_code = event.payload.get("return_code")
-        if return_code is not None and return_code != 0:
+        if event.payload.get("policy_blocked"):
+            reasons.append("工作台规则阻止调用")
+        elif return_code is not None and return_code != 0:
             reasons.append(f"进程退出码：{return_code}")
         for marker in ["PermissionError", "FileNotFoundError", "ConnectionRefusedError", "Traceback (most recent call last)"]:
             if marker in event.content:

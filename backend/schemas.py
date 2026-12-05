@@ -1,7 +1,12 @@
 from typing import Any, Literal
 from uuid import uuid4
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, SecretStr
+
+
+Scenario = Literal["normal", "permission_denied", "missing_file", "service_unavailable", "policy_allowed", "policy_denied"]
+ToolAction = Literal["inspect", "count", "reference", "verify"]
+ExecutionMode = Literal["agent", "workflow"]
 
 
 class Event(BaseModel):
@@ -48,13 +53,23 @@ class CaseUpdate(BaseModel):
     labels: dict[str, Any]
 
 
+class CustomModel(BaseModel):
+    provider: Literal["deepseek", "openai", "openrouter"]
+    model: str = Field(min_length=1, max_length=150)
+    api_key: SecretStr
+
+
 class RunCreate(BaseModel):
     case_id: str | None = None
     mode: Literal["replay", "live"] = "replay"
     model_id: str = "deepseek"
+    custom_model: CustomModel | None = None
     agent_strategy: Literal["single", "magentic_one"] = "single"
     title: str = "Agent数据分析任务"
-    scenario: Literal["normal", "permission_denied", "missing_file", "service_unavailable"] = "normal"
+    scenario: Scenario = "normal"
+    execution_mode: ExecutionMode = "agent"
+    steps: list[ToolAction] = Field(default_factory=lambda: ["count", "verify"], min_length=1, max_length=8)
+    archive_version: str | None = Field(default=None, min_length=1, max_length=80)
     group_column: str = "species"
     task: str = "读取输入数据，查询参考服务，按species统计记录数量，生成report.csv并核对参考结果。说明实际结果和未完成事项。"
 
@@ -64,6 +79,22 @@ class StageRequest(BaseModel):
     algorithm: str
     params: dict[str, Any] = Field(default_factory=dict)
     input_job_id: str | None = None
+    evidence_scope: Literal["all", "application"] = "all"
+
+
+class CollectionInput(BaseModel):
+    case_id: str
+    group_column: str
+
+
+class CollectionBatchRequest(BaseModel):
+    title: str = Field(min_length=1, max_length=100)
+    inputs: list[CollectionInput] = Field(min_length=1)
+    scenarios: list[Scenario] = Field(min_length=1)
+    repetitions: int = Field(default=1, ge=1, le=300)
+    execution_mode: ExecutionMode = "workflow"
+    steps: list[ToolAction] = Field(default_factory=lambda: ["count", "verify"], min_length=1, max_length=8)
+    version: str = Field(min_length=1, max_length=80)
 
 
 class SearchRequest(BaseModel):

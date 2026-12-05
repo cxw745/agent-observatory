@@ -6,6 +6,7 @@ import { Badge, Empty, JsonView, Panel, RunPicker } from "../components";
 type Props = {
   runs: RecordData[];
   modelConfigured: boolean;
+  registry: RecordData;
   selected: string;
   setSelected: (id: string) => void;
   tick: number;
@@ -17,10 +18,16 @@ const stages = {
   associate: "跨层关联", retrieve: "证据检索", respond: "响应处置",
 };
 
-export function Compare({ runs, modelConfigured, selected, setSelected, tick, fail }: Props) {
+export function Compare({ runs, registry, modelConfigured, selected, setSelected, tick, fail }: Props) {
   const [comparison, setComparison] = useState<{ runId: string; results: RecordData[] } | null>(null);
   const [stage, setStage] = useState("diagnose");
   const [busy, setBusy] = useState(false);
+  const [methodIds, setMethodIds] = useState(["who_all", "agentrx"]);
+  const [scope, setScope] = useState("all");
+  const methods = registry.algorithms.filter((item: RecordData) => item.stage === stage);
+  const blocked = methods.some((item: RecordData) => methodIds.includes(item.id) && item.needs_model && !modelConfigured);
+  const run = runs.find(item => item.id === selected);
+  const hasStableInput = run && ["completed", "failed", "interrupted"].includes(run.state);
 
   useEffect(() => {
     if (!selected) return;
@@ -36,8 +43,8 @@ export function Compare({ runs, modelConfigured, selected, setSelected, tick, fa
   async function compare() {
     setBusy(true);
     try {
-      for (const algorithm of ["who_all", "agentrx"]) {
-        await post(`/runs/${selected}/stages`, { stage: "diagnose", algorithm, params: {} });
+      for (const algorithm of methodIds) {
+        await post(`/runs/${selected}/stages`, { stage, algorithm, params: {}, evidence_scope: scope });
       }
     } catch (error) {
       fail((error as Error).message);
@@ -54,22 +61,39 @@ export function Compare({ runs, modelConfigured, selected, setSelected, tick, fa
           <h1>算法结果比较</h1>
           <p>在同一次执行中比较方法的定位结果、耗时和模型用量。</p>
         </div>
-        <button className="button primary" onClick={compare} disabled={!selected || busy || !modelConfigured}
-          title={modelConfigured ? undefined : "服务器尚未配置 DeepSeek 凭据"}>
-          <Play size={16} />运行两项诊断基线
+        <button className="button primary" onClick={compare} disabled={!hasStableInput || busy || blocked || !methodIds.length}
+          title={blocked ? "所选方法需要 DeepSeek 凭据" : undefined}>
+          <Play size={16} />{busy ? "正在提交…" : "运行所选对照"}
         </button>
       </div>
       <RunPicker runs={runs} selected={selected} onSelect={setSelected} />
+      {run && !hasStableInput && <p className="inline-notice">执行结束后再提交对照，使用同一份已采集的记录。</p>}
       <Panel title="运行对照" actions={
-        <select aria-label="处理环节" value={stage} onChange={event => setStage(event.target.value)}>
+        <select aria-label="处理环节" value={stage} onChange={event => {
+          const next = event.target.value;
+          setStage(next);
+          const options = registry.algorithms.filter((item: RecordData) => item.stage === next);
+          setMethodIds(options.filter((item: RecordData) => !item.needs_model).slice(0, 2).map((item: RecordData) => item.id));
+        }}>
           {Object.entries(stages).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
         </select>
       }>
+        <div className="observation-body compare-options">
+          <label>输入证据<select value={scope} onChange={event => setScope(event.target.value)}>
+            <option value="all">应用与系统证据</option><option value="application">仅应用记录</option>
+          </select></label>
+          <fieldset className="collection-scenarios"><legend>选择要运行的方法</legend>
+            {methods.map((item: RecordData) => <label key={item.id}>
+              <input type="checkbox" checked={methodIds.includes(item.id)} onChange={event => setMethodIds(event.target.checked
+                ? [...methodIds, item.id] : methodIds.filter(id => id !== item.id))} />{item.name}{item.needs_model && !modelConfigured && " · 模型待连接"}
+            </label>)}
+          </fieldset>
+        </div>
         <div className="table-wrap">
           <table>
             <thead>
               <tr>
-                <th>方法与运行编号</th><th>状态</th><th>输入事件</th><th>关键步骤</th><th>责任组件</th>
+                <th>方法与运行编号</th><th>状态</th><th>输入事件</th><th>系统证据</th><th>关键步骤</th><th>责任组件</th>
                 <th>耗时</th><th>模型调用</th><th>Token</th><th>定位评价</th>
               </tr>
             </thead>
@@ -79,6 +103,7 @@ export function Compare({ runs, modelConfigured, selected, setSelected, tick, fa
                   <td><strong>{item.algorithm}</strong><small>{item.id.slice(0, 12)}</small></td>
                   <td><Badge value={item.state} /></td>
                   <td>{item.input_event_ids.length}</td>
+                  <td>{item.input_sources?.os ?? 0} 条{item.output?.input_scope === "agent" && <small>方法实际读取应用记录</small>}</td>
                   <td>{item.output?.critical_step ?? "—"}</td>
                   <td>{item.output?.component ?? "—"}</td>
                   <td>{item.elapsed_seconds === null ? "—" : `${item.elapsed_seconds.toFixed(2)}s`}</td>

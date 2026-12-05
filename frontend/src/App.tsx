@@ -94,6 +94,10 @@ export default function App() {
     window.scrollTo(0, 0);
   }, [page]);
 
+  useEffect(() => {
+    if (page === "datasets" && catalogLoaded.current) void refresh(true);
+  }, [page, datasetId]);
+
   function navigate(nextPage: string, nextSelected = selected) {
     if (nextPage === page && nextSelected === selected) return;
     const parameters = new URLSearchParams({ page: nextPage });
@@ -187,7 +191,7 @@ export default function App() {
             />
           )}
           {page === "compare" && (
-            <Compare runs={runs} selected={selected} setSelected={setSelected} tick={tick} fail={setError}
+            <Compare runs={runs} registry={registry} selected={selected} setSelected={setSelected} tick={tick} fail={setError}
               modelConfigured={Boolean(health?.model_configured)} />
           )}
           {page === "methods" && <Methods registry={registry}

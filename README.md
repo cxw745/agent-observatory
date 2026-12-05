@@ -61,6 +61,7 @@ uv run python -m uvicorn backend.main:app --host 127.0.0.1 --port 8765
 | [SVG架构图](docs/system-overview.svg) | 开源组件、本项目开发部分与待验证范围 |
 | [现成平台复用](docs/platform-reuse.md) | Opik复用范围、接口分工和不调用模型的验证安排 |
 | [部署与演示](docs/operations.md) | 服务器部署、模型连接、演示与验证命令 |
+| [现场采集与跨层证据](docs/cross-layer-collection.md) | 手动执行、批量采集、Opik 内嵌与算法比较 |
 | [算法接入](docs/algorithms.md) | 六个环节怎样接入和替换算法 |
 | [基准与算法接入](docs/trajectory-benchmarks.md) | Who&When、AgentRx、HINTBench、ATBench与AttriGuard的用途 |
 | [数据管理](docs/data.md) | 数据格式、来源、标签和采集记录 |

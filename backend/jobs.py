@@ -4,9 +4,11 @@ import time
 import traceback
 
 from backend.config import settings
+from backend.collection import archive_collection
 from backend.execution.capture import run_live
-from backend.model_catalog import select_model
+from backend.model_catalog import delete_custom_model, select_model
 from backend.observation import publish_run
+from backend.schemas import ArchiveRequest
 from backend.stages import models, processing, response
 from backend.stages.registry import Context, algorithms
 from backend.store import Store
@@ -29,10 +31,11 @@ class JobWorker:
         started = time.monotonic()
         directory = self.store.directory / "jobs" / job["id"]
         directory.mkdir()
+        run = self.store.get("runs", job["run_id"])
         try:
             events_by_id = {event.event_id: event for event in self.store.events(job["run_id"])}
             events = [events_by_id[event_id] for event_id in job["input_event_ids"]]
-            context = Context(self.store, self.store.get("runs", job["run_id"]), job, events, directory,
+            context = Context(self.store, run, job, events, directory,
                               f"{settings.gateway_base_url}/api/model/{job['run_id']}/{job['id']}/v1")
             (directory / "job_input.json").write_text(json.dumps({"stage": job["stage"], "algorithm": job["algorithm"],
                                                                   "params": job["params"], "event_ids": job["input_event_ids"]}, ensure_ascii=False, indent=2))
@@ -40,6 +43,13 @@ class JobWorker:
                 output = await asyncio.to_thread(publish_run, self.store, job["run_id"])
             elif job["stage"] == "execute":
                 output = await run_live(context, job["params"])
+                version = run["config"].get("archive_version")
+                if version:
+                    request = ArchiveRequest(version=version, task_type="表格工具采集", fault_type="未分类")
+                    completed_run = self.store.get("runs", run["id"])
+                    archived = await asyncio.to_thread(archive_collection, self.store, completed_run, request)
+                    output["archive_case_id"] = archived["id"]
+                    output["archive_dataset_id"] = archived["dataset_id"]
             else:
                 output = await algorithms[job["algorithm"]].execute(context, job["params"])
             (directory / "job_output.json").write_text(json.dumps(output, ensure_ascii=False, indent=2))
@@ -48,22 +58,28 @@ class JobWorker:
             error = traceback.format_exc()
             (directory / "error.txt").write_text(error)
             self.store.finish_job(job["id"], None, error, time.monotonic() - started)
-            if job["stage"] == "execute":
+            if job["stage"] == "execute" and self.store.get("runs", job["run_id"])["state"] != "completed":
                 self.store.update_run(job["run_id"], "failed", "unknown", {"error": error})
-        if settings.opik_url and job["stage"] != "observe":
+        finally:
+            if job["stage"] == "execute":
+                delete_custom_model(run["config"].get("model_id"))
+        if settings.opik_url and job["stage"] != "observe" and run["config"].get("publish_observation", True):
             self.store.queue_observation(job["run_id"])
 
-    def submit(self, run_id: str, stage: str, algorithm_id: str, params: dict, input_job_id=None):
+    def submit(self, run_id: str, stage: str, algorithm_id: str, params: dict, input_job_id=None, evidence_scope="all"):
         algorithm = algorithms[algorithm_id]
         if algorithm.stage != stage:
             raise ValueError("所选方法与处理环节不一致")
         defaults = algorithm.parameters
-        event_ids = [event.event_id for event in self.store.events(run_id) if event.payload.get("purpose") != "analysis"]
+        events = self.store.events(run_id)
+        event_ids = [event.event_id for event in events if event.payload.get("purpose") != "analysis"
+                     and (evidence_scope == "all" or event.source in {"agent", "model", "tool"})]
         if input_job_id:
             previous = self.store.get("jobs", input_job_id)
             if previous["run_id"] != run_id or previous["state"] != "succeeded":
                 raise ValueError("输入结果必须来自同一次执行中的已完成环节")
-            event_ids = previous["output"]["event_ids"]
+            eligible = set(event_ids)
+            event_ids = [event_id for event_id in previous["output"]["event_ids"] if event_id in eligible]
         validated = algorithm.parameter_model.model_validate({**defaults, **params}).model_dump()
         if algorithm.needs_model:
             select_model()

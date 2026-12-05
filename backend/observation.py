@@ -25,6 +25,24 @@ def publish_run(store: Store, run_id: str) -> dict:
         publisher.client.end(timeout=60)
 
 
+def read_observation(store: Store, run_id: str) -> dict:
+    store.get("runs", run_id)
+    job = next((item for item in store.jobs(run_id) if item["stage"] == "observe" and item["state"] == "succeeded"), None)
+    if job is None:
+        return {"available": False, "spans": [], "total": 0}
+    links = job["output"]
+    client = create_client()
+    try:
+        trace = client.get_trace_content(links["trace_id"])
+        spans = client.rest_client.spans.get_spans_by_project(project_id=trace.project_id, trace_id=links["trace_id"], size=50)
+        fields = {"id", "parent_span_id", "name", "type", "model", "duration", "usage", "input", "output", "metadata", "error_info", "start_time"}
+        ordered = sorted(spans.content, key=lambda span: span.start_time)
+        return {"available": True, "total": spans.total, "name": trace.name, "links": links,
+                "spans": [span.model_dump(mode="json", include=fields) for span in ordered]}
+    finally:
+        client.end(timeout=10)
+
+
 class ObservationPublisher:
     def __init__(self, store: Store):
         self.store = store
@@ -198,7 +216,9 @@ class ObservationPublisher:
             identifier = self.link("tool", f"{trace_id}:{call_id}" if mode == "replay" else call_id)["remote_id"]
             error_info = None
             if result and result.payload["return_code"] != 0:
-                error_info = {"exception_type": "ProcessExitError", "message": f"退出码：{result.payload['return_code']}",
+                blocked = result.payload.get("policy_blocked", False)
+                error_info = {"exception_type": "PolicyBlocked" if blocked else "ProcessExitError",
+                              "message": "工作台规则阻止调用" if blocked else f"退出码：{result.payload['return_code']}",
                               "traceback": result.payload["stderr"]}
                 self.span_errors[identifier] = error_info
             self.client.span(

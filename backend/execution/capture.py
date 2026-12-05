@@ -3,8 +3,11 @@ import json
 import os
 import sqlite3
 import sys
+from datetime import datetime, timezone
 
 from backend.config import ROOT, settings
+from backend.execution.resources import resource_samples
+from backend.schemas import Event
 from backend.stages.registry import Context
 
 
@@ -34,4 +37,14 @@ async def run_live(context: Context, params: dict):
         result["agentsight_tables"] = [table[0] for table in tables]
         result["agentsight_event_counts"] = counts
         result["agentsight_log"] = str(context.directory / "agent_execution.log")
+        samples = resource_samples(database)
+        context.store.add_events(context.run["id"], [
+            Event(source="runtime", kind="resource_sample", actor="AgentSight", pid=sample["pid"],
+                  content=f"{sample['comm']} · RSS {sample['rss_mb']} MiB",
+                  timestamp=datetime.fromtimestamp(sample["timestamp_ms"] / 1000, timezone.utc).isoformat(),
+                  payload={**sample, "purpose": "execution"}, raw_ref=str(database))
+            for sample in samples
+        ])
+        result["resource_sample_count"] = len(samples)
+    context.store.update_run(context.run["id"], "completed", "succeeded" if result["task_correct"] else "failed", result)
     return result

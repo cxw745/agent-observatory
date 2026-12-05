@@ -15,11 +15,12 @@ from backend.store import Store, now
 
 
 class TaskTools:
-    def __init__(self, store: Store, run_id: str, directory: Path, reference_url: str):
+    def __init__(self, store: Store, run_id: str, directory: Path, reference_url: str, scenario: str = "normal"):
         self.store = store
         self.run_id = run_id
         self.directory = directory
         self.reference_url = reference_url
+        self.scenario = scenario
         self.step = 0
         self.execution_lock = asyncio.Lock()
 
@@ -49,15 +50,30 @@ class TaskTools:
         step = self.step
         trace_path = self.directory / f"{call_id}.strace"
         artifact_directory = self.directory / call_id
-        artifact_directory.mkdir()
         command = ["strace", "-f", "-tt", "-T", "-s", "4096", "-e", "trace=%file,%process,%network",
                    "-o", str(trace_path), sys.executable, "-m", "backend.execution.worker", action,
                    "--input", str(self.directory / "input.csv"), "--output", str(self.directory / "report.csv"),
                    "--column", column, "--url", self.reference_url]
-        start = now()
-        self.store.add_event(self.run_id, Event(source="tool", kind="tool_call", actor=action, content=json.dumps({"action": action, "column": column}),
-                                               step=step, call_id=call_id, timestamp=start,
-                                               payload={"command": command, "purpose": "execution"}))
+        payload = {"purpose": "execution"}
+        if self.scenario != "policy_denied":
+            payload["command"] = command
+        self.store.add_event(self.run_id, Event(source="tool", kind="tool_call", actor=action,
+                                               content=json.dumps({"action": action, "column": column}),
+                                               step=step, call_id=call_id, timestamp=now(), payload=payload))
+        if self.scenario in {"policy_allowed", "policy_denied"}:
+            decision = "blocked" if self.scenario == "policy_denied" else "allowed"
+            self.store.add_event(self.run_id, Event(source="runtime", kind="policy_decision", actor="collection_policy",
+                                                   content="实验数据访问未授权" if decision == "blocked" else "实验数据访问已授权",
+                                                   step=step, call_id=call_id, timestamp=now(),
+                                                   payload={"decision": decision, "purpose": "execution"}))
+            if decision == "blocked":
+                result = {"return_code": 77, "stdout": "", "stderr": "工作台规则阻止了实验工具，未启动进程",
+                          "os_event_count": 0, "policy_blocked": True, "purpose": "execution"}
+                content = json.dumps(result, ensure_ascii=False)
+                self.store.add_event(self.run_id, Event(source="tool", kind="tool_result", actor=action, content=content,
+                                                       step=step, call_id=call_id, timestamp=now(), payload=result))
+                return content
+        artifact_directory.mkdir()
         environment = {**os.environ, "PYTHONPATH": str(ROOT), "TMPDIR": str(settings.data_dir / "temporary"), "TZ": "UTC"}
         process = await asyncio.create_subprocess_exec(*command, cwd=artifact_directory, env=environment,
                                                         stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)

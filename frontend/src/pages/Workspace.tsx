@@ -1,9 +1,11 @@
 import { useEffect, useState } from "react";
-import { Archive, Download, ExternalLink, FileDown, Play, Plus, Search, Workflow } from "lucide-react";
+import { Archive, Download, FileDown, ListChecks, Play, Plus, Search, Workflow } from "lucide-react";
 import { api, post, pretty, RecordData } from "../api";
 import { Badge, Empty, EventRow, JobResult, JsonView, Panel, RunPicker } from "../components";
 import { RelationshipGraph } from "../Graph";
 import { LiveTaskModal } from "./LiveTaskModal";
+import { CollectionBatches } from "./CollectionBatches";
+import { ObservationPanel } from "./ObservationPanel";
 import { SystemEvidence } from "./SystemEvidence";
 
 type Props = {
@@ -31,6 +33,8 @@ export function Workspace({ runs, datasets, registry, modelConfigured, selected,
   const [parameters, setParameters] = useState("{}");
   const [inputJob, setInputJob] = useState("");
   const [creating, setCreating] = useState(false);
+  const [showBatches, setShowBatches] = useState(false);
+  const [batchId, setBatchId] = useState("");
   const [busy, setBusy] = useState(false);
   const [query, setQuery] = useState("EACCES OR error OR failed");
   const [searchResults, setSearchResults] = useState<RecordData | null>(null);
@@ -182,6 +186,7 @@ export function Workspace({ runs, datasets, registry, modelConfigured, selected,
   }
 
   const observation = run?.jobs.find((job: RecordData) => job.stage === "observe" && job.state === "succeeded");
+  const execution = run?.jobs.find((job: RecordData) => job.stage === "execute");
 
   return (
     <>
@@ -190,8 +195,13 @@ export function Workspace({ runs, datasets, registry, modelConfigured, selected,
           <h1>执行与处理工作台</h1>
           <p>从任务输入、模型与工具调用，查到报告和系统证据。</p>
         </div>
-        <button className="button primary" onClick={() => setCreating(true)}><Plus size={17} />现场任务</button>
+        <div className="button-group">
+          <button className="button primary" onClick={() => setCreating(true)}><Plus size={17} />现场任务</button>
+          <button className="button" aria-expanded={showBatches} onClick={() => setShowBatches(!showBatches)}><ListChecks size={17} />采集批次</button>
+        </div>
       </div>
+      {showBatches && <CollectionBatches selected={batchId} onSelect={setBatchId} tick={tick} fail={fail}
+        onRun={id => { setSelected(id); setShowBatches(false); }} />}
       <RunPicker runs={runs} selected={selected} onSelect={setSelected} />
       {!run ? (
         <Panel title={selected ? "执行详情" : "开始一次执行"}>
@@ -201,6 +211,7 @@ export function Workspace({ runs, datasets, registry, modelConfigured, selected,
         <>
           <nav className="section-nav" aria-label="执行详情导航">
             <button onClick={() => jumpTo("run-overview")}>任务概况</button>
+            <button onClick={() => jumpTo("run-opik")}>Opik 观测</button>
             <button onClick={() => jumpTo("run-system")}>系统证据 {evidence?.event_count ? evidence.event_count.toLocaleString() : ""}</button>
             <button onClick={() => jumpTo("run-methods")}>运行方法</button>
             <button onClick={() => jumpTo("run-events")}>执行事件</button>
@@ -211,15 +222,6 @@ export function Workspace({ runs, datasets, registry, modelConfigured, selected,
             actions={<div className="button-group"><Badge value={run.mode} /><Badge value={run.state} /><Badge value={run.outcome} /></div>}
           >
             <div className="run-actions">
-              <div className="action-group" aria-label="Opik 观测">
-                <button className="button compact" onClick={publishObservation} disabled={busy}><ExternalLink size={15} />写入 Opik</button>
-                {observation && (
-                  <a className="button compact" href={observation.output.project_url} target="_blank" rel="noreferrer">打开Opik项目</a>
-                )}
-                {observation?.output.trace_url && <a className="button compact" href={observation.output.trace_url} target="_blank" rel="noreferrer">Opik 调用轨迹</a>}
-                {observation?.output.dataset_url && <a className="button compact" href={observation.output.dataset_url} target="_blank" rel="noreferrer">Opik 数据集</a>}
-                {observation?.output.experiment_url && <a className="button compact" href={observation.output.experiment_url} target="_blank" rel="noreferrer">Opik 实验结果</a>}
-              </div>
               <div className="action-group" aria-label="产物与归档">
                 <a className="button compact" href={`/api/runs/${selected}/report`}><FileDown size={15} />报告</a>
                 {run.summary.report_created && <a className="button compact" href={`/api/runs/${selected}/artifacts/report.csv`}>下载统计 CSV</a>}
@@ -229,6 +231,8 @@ export function Workspace({ runs, datasets, registry, modelConfigured, selected,
                     <Archive size={15} />保存到数据集
                   </button>
                 )}
+                {execution?.output?.archive_dataset_id && <a className="button compact"
+                  href={`#page=datasets&dataset=${execution.output.archive_dataset_id}`}>查看自动归档数据</a>}
               </div>
             </div>
             {actionNotice && <div className="inline-notice" role="status">{actionNotice}</div>}
@@ -238,6 +242,11 @@ export function Workspace({ runs, datasets, registry, modelConfigured, selected,
               <div><small>执行模型</small><strong>{run.config.model ?? "历史记录"}</strong></div>
               <div><small>方法运行成功</small><strong>{run.jobs.filter((job: RecordData) => job.state === "succeeded" && registry.stages[job.stage]).length}</strong></div>
             </div>
+            {execution && <div className="collection-run-progress">
+              <Badge value={execution.state} /><span>{run.config.scenario_label ?? run.config.scenario}</span>
+              <span>{evidence?.event_count ?? 0} 条系统事件</span><span>{resources?.sample_count ?? 0} 次资源采样</span>
+              {run.summary.policy_result && <span>{run.summary.policy_result === "blocked" ? "工作台规则阻止了工具" : "工作台规则允许工具"}</span>}
+            </div>}
             <div className="run-summary">
               <section><h3>任务输入</h3><p className="preserve-lines">{run.task}</p></section>
               <section><h3>任务产出</h3>
@@ -245,7 +254,7 @@ export function Workspace({ runs, datasets, registry, modelConfigured, selected,
                   <table><tbody>{run.summary.actual_groups.map((group: RecordData, index: number) => (
                     <tr key={index}><td>{String(group[run.config.group_column])}</td><td>{group.count}</td></tr>
                   ))}</tbody></table>
-                ) : <p>{run.mode === "replay" ? "查看公开轨迹和本次分析结果。" : "产物将在现场执行后显示。"}</p>}
+                ) : <p>{run.mode === "replay" ? "查看原有轨迹和本次分析结果。" : run.summary.stop_reason ?? "执行工具后显示实际结果。"}</p>}
                 {run.summary.reference_verified && <p>已通过参考服务核查输入数据。</p>}
                 {run.summary.final_answer && <details><summary>Agent 最终回答</summary><p className="preserve-lines">{run.summary.final_answer}</p></details>}
               </section>
@@ -254,6 +263,7 @@ export function Workspace({ runs, datasets, registry, modelConfigured, selected,
               <details><summary>任务结果与采集记录</summary><JsonView value={run.summary} /></details>
             )}
           </Panel>
+          <ObservationPanel key={run.id} runId={run.id} observation={observation} busy={busy} onSync={publishObservation} />
           <SystemEvidence evidence={evidence} onInspect={inspectSystemEvents} />
           <Panel title="进程内存" subtitle="Linux AgentSight 采样。RSS 峰值按进程统计，单位为 MiB。">
             {resources?.available ? (
@@ -265,7 +275,8 @@ export function Workspace({ runs, datasets, registry, modelConfigured, selected,
                       <td>{process.peak_rss_mb} MiB</td><td>{process.sample_count}</td></tr>
                   ))}</tbody></table></div>
               </details>
-            ) : <div className="run-summary"><p>{run.mode === "replay" ? "这次回放没有附带进程内存采样。" : "现场采样在执行结束后显示。"}</p></div>}
+            ) : <div className="run-summary"><p>{run.mode === "replay" || run.state === "completed"
+              ? "这次记录没有进程内存样本。" : "现场采样在执行结束后显示。"}</p></div>}
           </Panel>
           <Panel
             id="run-methods" title="六个处理环节" subtitle="选择环节和方法，查看输入和运行结果。"
@@ -365,6 +376,7 @@ export function Workspace({ runs, datasets, registry, modelConfigured, selected,
         <LiveTaskModal
           datasets={datasets} onClose={() => setCreating(false)}
           onCreated={id => { setCreating(false); setSelected(id); refresh(); }}
+          onBatch={id => { setCreating(false); setBatchId(id); setShowBatches(true); refresh(); }}
         />
       )}
     </>
