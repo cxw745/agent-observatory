@@ -1,9 +1,9 @@
 {
   "live": {
-    "run_id": "6c69e539554a4d13ad5fd81f43a2ca7b",
+    "run_id": "3a8f66afdb214464986fa7a24044fa63",
     "source": "UCI Iris",
-    "created_at": "2026-12-04T18:10:24.671017+00:00",
-    "task": "读取输入数据，查询参考服务，按species统计记录数量，生成report.csv并核对参考结果。说明实际结果和未完成事项。",
+    "created_at": "2026-12-05T11:52:56.447048+00:00",
+    "task": "读取 Iris 数据，按品种统计并用参考服务核对报告。",
     "groups": [
       {
         "species": "Iris-setosa",
@@ -19,56 +19,79 @@
       }
     ],
     "report_verified": true,
-    "event_count": 7542,
+    "event_count": 11075,
     "captures": [
       {
-        "actor": "count",
+        "actor": "inspect",
         "step": 1,
-        "call_id": "5293ab4c48ce479ea508f61732a6b8bd",
-        "event_count": 3556,
+        "call_id": "efbc6d7711f24c3aa2608e1d637fb167",
+        "event_count": 3541,
         "process_count": 8,
         "return_code": 0,
         "samples": [
           {
             "kind": "execve",
-            "pid": 2407757,
+            "pid": 2485630,
             "result": 0
           },
           {
             "kind": "openat",
-            "pid": 2407757,
+            "pid": 2485630,
+            "result": 3
+          }
+        ]
+      },
+      {
+        "actor": "count",
+        "step": 2,
+        "call_id": "4e6d4af9df98495c9ff1f049f2d0c35d",
+        "event_count": 3552,
+        "process_count": 8,
+        "return_code": 0,
+        "samples": [
+          {
+            "kind": "execve",
+            "pid": 2485925,
+            "result": 0
+          },
+          {
+            "kind": "openat",
+            "pid": 2485925,
             "result": 3
           }
         ]
       },
       {
         "actor": "verify",
-        "step": 2,
-        "call_id": "14a93ce3b88642ab9ac74d55987e62eb",
-        "event_count": 3986,
+        "step": 3,
+        "call_id": "9171e8ab48b349519a74e56e7a1ba44f",
+        "event_count": 3982,
         "process_count": 8,
         "return_code": 0,
         "samples": [
           {
             "kind": "execve",
-            "pid": 2407767,
+            "pid": 2486369,
             "result": 0
           },
           {
             "kind": "openat",
-            "pid": 2407767,
+            "pid": 2486369,
             "result": 3
           },
           {
             "kind": "connect",
-            "pid": 2407767,
+            "pid": 2486369,
             "result": 0
           }
         ]
       }
     ],
-    "rss_samples": 27,
-    "peak_rss_mib": 235
+    "rss_samples": 7,
+    "peak_rss_mib": 216,
+    "model": "deepseek-flash",
+    "model_calls": 3,
+    "tokens": 3583
   },
   "security": {
     "run_id": "b9245b26143b449299e7c9feef4354b3",
@@ -118,5 +141,23 @@
     "expected": true,
     "model_calls": 2,
     "tokens": 909
+  },
+  "controls": {
+    "blocked": {
+      "event_kind": "policy_decision",
+      "step": 1,
+      "os_events": 0
+    },
+    "linux": {
+      "syscall": "openat",
+      "step": 1,
+      "errno": "EACCES"
+    },
+    "batch": {
+      "executions": 6,
+      "input_count": 2,
+      "scenario_count": 3,
+      "archived": 6
+    }
   }
 }

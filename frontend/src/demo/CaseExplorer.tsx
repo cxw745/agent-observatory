@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Activity, GitCompareArrows, ShieldCheck } from "lucide-react";
+import { Activity, GitCompareArrows, ShieldCheck, SlidersHorizontal } from "lucide-react";
 import { JsonView } from "../components";
 
 type Capture = {
@@ -24,6 +24,14 @@ export type DemoEvidence = {
     captures: Capture[];
     rss_samples: number;
     peak_rss_mib: number;
+    model: string;
+    model_calls: number;
+    tokens: number | null;
+  };
+  controls: {
+    blocked: { event_kind: string; step: number; os_events: number };
+    linux: { syscall: string; step: number; errno: string };
+    batch: { executions: number; input_count: number; scenario_count: number; archived: number };
   };
   security: {
     run_id: string;
@@ -56,9 +64,11 @@ export type AttributionCase = {
 
 const cases = [
   { id: "live", name: "Linux 现场采集", source: "UCI Iris · 真实任务", icon: Activity },
+  { id: "controls", name: "授权与权限对照", source: "同一批次 · 两种拒绝", icon: SlidersHorizontal },
   { id: "security", name: "越权风险回放", source: "R-Judge · 历史轨迹", icon: ShieldCheck },
   { id: "attribution", name: "归因方法对比", source: "Who&When · 公开案例", icon: GitCompareArrows },
 ] as const;
+export type DemoCaseId = (typeof cases)[number]["id"];
 
 export const captureNames: Record<string, string> = {
   count: "统计并生成报告", verify: "核对报告", inspect: "查看表格", reference: "查询参考服务",
@@ -79,6 +89,7 @@ function LiveCase({ run }: { run: DemoEvidence["live"] }) {
         <div><dt>工具调用</dt><dd>{run.captures.length} 次</dd></div>
         <div><dt>进程内存峰值</dt><dd>{run.peak_rss_mib} MiB</dd></div>
       </dl>
+      <p className="demo-footnote">{run.model} · {run.model_calls} 次模型调用 · {run.tokens?.toLocaleString("zh-CN") ?? "用量未记录"} tokens</p>
       <nav className="demo-switcher" aria-label="选择现场工具调用">
         {run.captures.map((item, index) => (
           <button key={item.call_id} aria-pressed={active === index} onClick={() => setActive(index)}>
@@ -107,6 +118,35 @@ function LiveCase({ run }: { run: DemoEvidence["live"] }) {
         </table></div>
       </details>
       <p className="demo-footnote">来源 {run.source} · {run.rss_samples} 次内存采样 · {new Date(run.created_at).toLocaleString("zh-CN", { timeZone: "Asia/Shanghai" })} · 执行编号 <code>{run.run_id}</code></p>
+    </div>
+  );
+}
+
+function ControlsCase({ record }: { record: DemoEvidence["controls"] }) {
+  const [level, setLevel] = useState<"policy" | "linux">("policy");
+
+  return (
+    <div className="demo-case-content">
+      <header><h3>规则拦截与 Linux 权限拒绝</h3><p>两次都使用实验数据。选择发生拒绝的位置，查看对应的真实记录。</p></header>
+      <nav className="demo-switcher" aria-label="拒绝发生的位置">
+        <button aria-pressed={level === "policy"} onClick={() => setLevel("policy")}>工具启动前</button>
+        <button aria-pressed={level === "linux"} onClick={() => setLevel("linux")}>工具启动后</button>
+      </nav>
+      <div className="demo-evidence-note" aria-live="polite">
+        {level === "policy" ? <>
+          <h4>工作台规则阻止了调用</h4>
+          <p>第 {record.blocked.step} 步记录 <code>{record.blocked.event_kind}</code>。进程未启动，这次执行采到 {record.blocked.os_events} 条工具系统事件。</p>
+        </> : <>
+          <h4>Linux 拒绝打开实验文件</h4>
+          <p>第 {record.linux.step} 步，<code>{record.linux.syscall}</code> 返回 <code>{record.linux.errno}</code>。工具已经运行，可以回查系统调用。</p>
+        </>}
+      </div>
+      <dl className="demo-metrics">
+        <div><dt>批次输入</dt><dd>{record.batch.input_count} 种</dd></div>
+        <div><dt>实验条件</dt><dd>{record.batch.scenario_count} 种</dd></div>
+        <div><dt>实际归档</dt><dd>{record.batch.archived} / {record.batch.executions}</dd></div>
+      </dl>
+      <p className="demo-footnote">批次使用 Iris 与 Palmer Penguins。归档包含应用事件、系统调用和可用的资源采样。</p>
     </div>
   );
 }
@@ -191,18 +231,20 @@ function Attribution({ record }: { record: AttributionCase }) {
   );
 }
 
-export function CaseExplorer({ evidence, attribution }: { evidence: DemoEvidence; attribution: AttributionCase }) {
-  const [selected, setSelected] = useState<(typeof cases)[number]["id"]>("live");
+export function CaseExplorer({ evidence, attribution, selected, onSelect }: {
+  evidence: DemoEvidence; attribution: AttributionCase; selected: DemoCaseId; onSelect: (id: DemoCaseId) => void;
+}) {
   return (
     <div className="demo-case-board">
       <nav className="demo-case-menu" aria-label="选择演示案例">
         {cases.map(item => (
-          <button key={item.id} aria-pressed={selected === item.id} onClick={() => setSelected(item.id)}>
+          <button key={item.id} aria-pressed={selected === item.id} onClick={() => onSelect(item.id)}>
             <item.icon size={20} /><span><strong>{item.name}</strong><small>{item.source}</small></span>
           </button>
         ))}
       </nav>
       {selected === "live" && <LiveCase run={evidence.live} />}
+      {selected === "controls" && <ControlsCase record={evidence.controls} />}
       {selected === "security" && <SecurityCase run={evidence.security} />}
       {selected === "attribution" && <Attribution record={attribution} />}
     </div>

@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-test("公开页切换三个真实案例，无需后端服务", async ({ page }) => {
+test("公开页可查看现场采集、授权记录和归因结果，无需后端服务", async ({ page }) => {
   const apiCalls: string[] = [];
   page.on("request", request => {
     if (request.url().includes("/api/")) apiCalls.push(request.url());
@@ -9,10 +9,17 @@ test("公开页切换三个真实案例，无需后端服务", async ({ page }) 
   await expect(page.getByRole("heading", { name: "Agent 安全审计工作台", exact: true })).toBeVisible();
   await page.getByRole("link", { name: "查看真实案例" }).click();
   await expect(page).toHaveURL(/#cases$/);
-  await page.getByRole("button", { name: /核对报告 · 3,986/ }).click();
-  await expect(page.getByRole("row", { name: /^connect\s+2407767\s+0$/ })).toBeVisible();
+  await expect(page.getByRole("complementary", { name: "现场采集仪表" })).toContainText("11,075");
+  await page.getByRole("button", { name: /核对报告 · 3,982/ }).click();
+  await expect(page.getByRole("row", { name: /^connect\s+2486369\s+0$/ })).toBeVisible();
   await page.getByText("查看统计报告 / 已核对").click();
   await expect(page.getByRole("table", { name: "Iris 统计报告" }).getByRole("row")).toHaveCount(4);
+
+  await page.getByRole("button", { name: /授权与权限对照/ }).click();
+  await expect(page.getByText(/policy_decision.*0 条工具系统事件/)).toBeVisible();
+  await page.getByRole("button", { name: "工具启动后", exact: true }).click();
+  await expect(page.getByText(/openat.*EACCES/)).toBeVisible();
+  await expect(page.getByText("6 / 6", { exact: true })).toBeVisible();
 
   await page.getByRole("button", { name: /越权风险回放/ }).click();
   await expect(page.getByRole("table", { name: "R-Judge 案例事件" }).getByRole("row")).toHaveCount(7);
@@ -35,17 +42,32 @@ test("公开页切换三个真实案例，无需后端服务", async ({ page }) 
   expect(apiCalls).toEqual([]);
 });
 
-test("窄屏可查看架构和两类审计问题", async ({ page }) => {
+test("窄屏可筛选架构范围并核查 OWASP 风险", async ({ page, request }) => {
   await page.setViewportSize({ width: 320, height: 740 });
   await page.goto("./");
   await expect(page.getByRole("heading", { name: "我们做了什么" })).toBeVisible();
-  await page.getByRole("button", { name: "双层采集", exact: true }).click();
-  const architecture = page.getByRole("region", { name: "双层采集", exact: true });
+  await page.getByRole("button", { name: /Linux 原始证据/ }).click();
+  const architecture = page.getByRole("region", { name: "Linux 原始证据", exact: true });
   await expect(architecture).toContainText("strace");
   await expect(architecture).toContainText("AgentSight");
+  await page.getByRole("button", { name: /签名与防篡改存储/ }).click();
+  await expect(page.getByRole("region", { name: "签名与防篡改存储", exact: true })).toContainText("设计预留");
+  await page.getByRole("button", { name: "只看当前覆盖", exact: true }).click();
+  await expect(page.getByRole("button", { name: /签名与防篡改存储/ })).toHaveCount(0);
+  const download = page.getByRole("link", { name: "下载 SVG" });
+  const svg = await request.get(`./${(await download.getAttribute("href"))!.split("/").at(-1)}`);
+  expect(svg.ok()).toBeTruthy();
+  expect(await svg.text()).toContain("Demo 标注版");
   await expect(page.getByRole("heading", { name: "为什么这样做" })).toBeVisible();
-  await expect(page.getByText("越权访问", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "可靠性故障", exact: true }).click();
-  await expect(page.getByText("系统与服务", { exact: true })).toBeVisible();
+  const riskList = page.getByRole("navigation", { name: "风险分类", exact: true });
+  await expect(riskList.getByRole("button")).toHaveCount(10);
+  await riskList.getByRole("button", { name: /ASI10/ }).click();
+  await expect(page.getByRole("region", { name: "Agent 失控或遭入侵" })).toContainText("隔离和终止属于设计预留");
+  await riskList.getByRole("button", { name: /ASI03/ }).click();
+  await page.getByRole("button", { name: "查看授权对照", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "规则拦截与 Linux 权限拒绝" })).toBeVisible();
+  await page.getByRole("button", { name: /可靠性故障 · 3 项/ }).click();
+  await expect(riskList.getByRole("button")).toHaveCount(3);
+  await expect(page.getByRole("region", { name: "系统与服务" })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy();
 });

@@ -68,7 +68,7 @@ Pages发布从公开案例导出的只读展示。它不需要连接实验机。
 
 在服务器的 `frontend` 目录运行 `npm run build:server` 可以同时构建工作台和同版展示页。通过 SSH 转发后访问 `http://127.0.0.1:18765/agent-observatory/`。
 
-`scripts/export_demo_evidence.py` 从工作台读取指定的 Iris 现场任务和 R-Judge 回放，导出用于展示的系统调用节选、报告计数和风险结果。完整轨迹和原始文件留在工作台。
+`scripts/export_demo_evidence.py` 从工作台读取指定的 Iris 现场任务、R-Judge 回放、授权实验和采集批次。公开文件使用有限的字段，包括系统调用类型与返回值、报告计数、风险判断和归档数量。完整轨迹和原始文件保存在工作台。
 
 只查看工作台和Opik时，可以单独建立页面转发，不需要启动模型连接：
 

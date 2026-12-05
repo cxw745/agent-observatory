@@ -58,7 +58,7 @@ uv run python -m uvicorn backend.main:app --host 127.0.0.1 --port 8765
 | [部署、数据与产品说明](docs/product-walkthrough.md) | 服务器分工、数据质量、Opik页面与Agent审计区别 |
 | [安全演示说明](docs/security-demo.md) | 安全案例、已验证功能、现场采集的后续内容 |
 | [接口与演示范围](docs/interface-audit.md) | 现场任务、历史回放、进程内存及已提供的接口 |
-| [SVG架构图](docs/system-overview.svg) | 开源组件、本项目开发部分与待验证范围 |
+| [全链路审计 SVG](frontend/public/audit-chain.svg) | 六环节与五层结构，标明 Demo 功能、Linux 证据源和设计预留 |
 | [现成平台复用](docs/platform-reuse.md) | Opik复用范围、接口分工和不调用模型的验证安排 |
 | [部署与演示](docs/operations.md) | 服务器部署、模型连接、演示与验证命令 |
 | [现场采集与跨层证据](docs/cross-layer-collection.md) | 手动执行、批量采集、Opik 内嵌与算法比较 |
@@ -97,7 +97,7 @@ bash scripts/manage_opik.sh up --detach --no-build --pull never
 
 ## 公开演示
 
-GitHub Pages 介绍产品架构、采集方式和故障分类，并展示三类案例。可以查看 Iris 现场任务的系统调用节选、R-Judge 的历史风险判断，以及 Who&When 案例的原始步骤和归因结果。完整任务执行、系统采集和算法运行在实验平台完成。[打开公开演示](https://cxw745.github.io/agent-observatory/)
+GitHub Pages 提供可点选的全链路架构、OWASP 风险分类和四类真实案例。可以查看 DeepSeek 在 Iris 任务中采到的系统调用、受控权限对照、R-Judge 历史风险判断，以及 Who&When 归因结果。现场执行、采集和算法运行在实验平台完成。[打开公开演示](https://cxw745.github.io/agent-observatory/) · [架构 SVG](frontend/public/audit-chain.svg)
 
 `npm run build:demo` 构建 GitHub Pages 所需的 `frontend/dist-demo`。自动发布配置在 `.github/workflows/pages.yml`。在服务器运行 `npm run build:server` 同时构建工作台和展示页，可通过 SSH 转发访问。[服务器上的展示页](http://127.0.0.1:18765/agent-observatory/)
 

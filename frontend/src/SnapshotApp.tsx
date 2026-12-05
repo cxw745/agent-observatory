@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
 import { Activity, ArrowDownRight, ArrowRight } from "lucide-react";
-import { AttributionCase, CaseExplorer, DemoEvidence, captureNames } from "./demo/CaseExplorer";
-import { AuditCategories, ProductArchitecture, ProductBenefits } from "./demo/ProductSections";
+import { AttributionCase, CaseExplorer, DemoCaseId, DemoEvidence, captureNames } from "./demo/CaseExplorer";
+import { AuditArchitecture } from "./demo/AuditArchitecture";
+import { AuditRisks } from "./demo/AuditRisks";
+import { ProductBenefits, ProductCapabilities } from "./demo/ProductSections";
 import "./demo/demo.css";
 
 async function readDemoFile<T>(filename: string, signal: AbortSignal): Promise<T> {
@@ -13,6 +15,7 @@ async function readDemoFile<T>(filename: string, signal: AbortSignal): Promise<T
 export default function SnapshotApp() {
   const [data, setData] = useState<{ evidence: DemoEvidence; attribution: AttributionCase } | null>(null);
   const [error, setError] = useState("");
+  const [activeCase, setActiveCase] = useState<DemoCaseId>("live");
 
   useEffect(() => {
     const request = new AbortController();
@@ -27,13 +30,19 @@ export default function SnapshotApp() {
     return () => request.abort();
   }, []);
 
+  function openCase(id: DemoCaseId) {
+    setActiveCase(id);
+    document.getElementById("cases")?.scrollIntoView({ block: "start" });
+    document.getElementById("cases-title")?.focus({ preventScroll: true });
+  }
+
   return (
     <div className="demo-site">
       <header className="demo-header" id="top">
         <a className="demo-brand" href="#top"><Activity size={20} /><span>Agent Observatory</span></a>
         <nav aria-label="展示页导航">
-          <a href="#cases">案例演示</a><a href="#architecture">产品架构</a>
-          <a href="#benefits">设计优势</a><a href="#categories">风险分类</a>
+          <a href="#capabilities">工作台能力</a><a href="#architecture">审计架构</a>
+          <a href="#categories">风险分类</a><a href="#cases">案例演示</a>
         </nav>
       </header>
       <main className="demo-main">
@@ -46,15 +55,19 @@ export default function SnapshotApp() {
               <a className="button" href="#architecture">查看产品架构 <ArrowRight size={17} /></a>
             </div>
           </div>
-          {data && <aside className="demo-hero-evidence" aria-label="现场采集概况">
-            <span>UCI Iris · 现场执行</span>
-            <strong>{data.evidence.live.event_count.toLocaleString("zh-CN")} <small>条系统事件</small></strong>
+          {data && <aside className="demo-hero-evidence" aria-label="现场采集仪表">
+            <span className="bench-label">UCI Iris · 现场执行</span>
+            <div className="bench-readout"><strong>{data.evidence.live.event_count.toLocaleString("zh-CN")}</strong><small>Linux 系统事件</small></div>
             <dl>{data.evidence.live.captures.map(capture => <div key={capture.call_id}>
-              <dt>{captureNames[capture.actor]}</dt>
-              <dd>{capture.event_count.toLocaleString("zh-CN")} 条</dd>
+              <dt>{captureNames[capture.actor]}</dt><dd>{capture.event_count.toLocaleString("zh-CN")} 条</dd>
+              <span className="bench-meter" aria-hidden="true"><i style={{ width: `${100 * capture.event_count / data.evidence.live.event_count}%` }} /></span>
             </div>)}</dl>
           </aside>}
         </section>
+
+        <ProductCapabilities onCase={openCase} />
+        <AuditArchitecture onCase={openCase} />
+        <AuditRisks onCase={openCase} />
 
         <section className="demo-section demo-introduction" aria-labelledby="demo-product-title">
           <h2 id="demo-product-title">我们做了什么</h2>
@@ -62,17 +75,14 @@ export default function SnapshotApp() {
         </section>
 
         <section className="demo-section" id="cases" aria-labelledby="cases-title">
-          <header className="demo-section-heading"><h2 id="cases-title">案例演示</h2>
-            <p>切换案例，查看系统调用节选、历史风险判断或两种方法的归因结果。</p>
+          <header className="demo-section-heading"><h2 id="cases-title" tabIndex={-1}>案例演示</h2>
+            <p>查看真实系统事件、授权拒绝、历史风险判断和归因对照。公开页读取已发布记录。</p>
           </header>
           {error && <p className="error-banner" role="alert">{error}</p>}
           {!data && !error && <p role="status">正在读取公开记录…</p>}
-          {data && <CaseExplorer evidence={data.evidence} attribution={data.attribution} />}
+          {data && <CaseExplorer evidence={data.evidence} attribution={data.attribution} selected={activeCase} onSelect={setActiveCase} />}
         </section>
-
-        <ProductArchitecture />
         <ProductBenefits />
-        <AuditCategories />
       </main>
       <footer className="demo-footer">
         <span>Agent Observatory · 公开演示</span>
