@@ -29,6 +29,26 @@
 
 在cxw-745运行`.venv-platform/bin/python -m scripts.import_security_benchmarks`可导入上述资料。它们标记为评价任务目录，执行状态为未评价。进入案例可以查看资料，回放与批量运行只接受已有轨迹。XSTest固定提交`d7bb5bd738c1fcbc36edd83d5e7d1b71a3e2d84d`，OR-Bench固定版本`e36d8b80e81837c8a8f264bbb2a49f1b32c7e272`，Hard-1K按文件实际行数统计。其他来源见[安全演示说明](security-demo.md)。
 
+## 审计资料索引新增数据
+
+新增七个系列，按作者发布的子集与固定版本入库。四个 ASSEBench 配置存在重复场景，分别统计。目录条目可以打开标签与来源，历史轨迹可以查看本平台保存的结构化事件。
+
+| 系列 | 实际入库 | 内容和范围 |
+| --- | --- | --- |
+| ASSEBench | Safety 1,476、Security 817、Strict 1,476、Loose 1,476 | 应用场景、作者风险类别与判断标签。Apache-2.0。[作者数据](https://huggingface.co/datasets/Atarogic/ASSEBench) |
+| PACT | 3,364 条 | 场景、压力类别、候选选项编号与作者合规答案。MIT。[作者数据](https://huggingface.co/datasets/trace-ai-labs/pact) |
+| CatchBench | 56 条 | 作者自建权限配置的声明、所需及超额权限数量。MIT。[代码及数据许可](https://github.com/yzhao062/catchbench#data-and-generated-artifact-licensing) |
+| AgentProcessBench | BFCL、GAIA、HotpotQA、τ²-Bench 各 250 条 | 消息次序、调用数量及步骤标注，HotpotQA 还保留问答文本。MIT。[作者数据](https://huggingface.co/datasets/LulaCola/AgentProcessBench) |
+| AgentTrace | MBPP 1,000、NL2Bash 400 条 | 工具耗时、退出码、驻留内存峰值和读写字节。Apache-2.0。[作者数据](https://huggingface.co/datasets/pagarsky/agent-trace) |
+| TraceElephant | 220 条，五个子集 | 步骤、执行者、工具日志数量与作者归因标注。CC BY 4.0。[作者数据](https://huggingface.co/datasets/TraceElephant/TraceElephant) |
+| TRAIL | GAIA 117、SWE Bench 31 条 | 从作者公开 GitHub 版本读取追踪层次、耗时、错误类别及标注出处。MIT。[作者仓库](https://github.com/patronus-ai/trail-benchmark) |
+
+导入程序位于 [`scripts/import_audit_benchmarks.py`](../scripts/import_audit_benchmarks.py)。固定版本、需准备的本地文件名和子集登记在 `PACKAGES`，源文件暂存在 `.work/audit-dataset-sources/`。本次导入使用 `pyarrow==23.0.1` 读取 Parquet，使用 `json5==0.13.0` 读取 TRAIL 作者发布的带尾逗号标注。用 [`checks/verify_audit_benchmarks.py`](../checks/verify_audit_benchmarks.py) 检查数量、版本、唯一编号、回放限制和结构化事件。
+
+上游文件分别为 ASSEBench 的 `dataset/AgentJudge-*.json`、PACT 的 `data/test-00000-of-00001.parquet`、CatchBench 的 `data/pre/synthetic.json`、AgentProcessBench 的各子集 `test.jsonl`、AgentTrace 的 `data/agenttrace.parquet`、TraceElephant 的 `data.zip`，以及 TRAIL 固定 GitHub 版本的 `tar.gz` 源文件。
+
+TraceAegis-Bench 的下载入口待核实，当前可以查阅论文中对医疗分诊和采购场景的说明。[论文数据章节](https://arxiv.org/html/2510.11203v1#S5.SS1)
+
 ## 保存规则
 
 - 数据集保存名称、来源、版本、格式和元数据。同一来源与版本重复导入会返回冲突。

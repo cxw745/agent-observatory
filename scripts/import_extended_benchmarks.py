@@ -141,18 +141,19 @@ PACKAGES = (
 )
 
 
-def main():
+def import_packages(packages: Iterable[Package], directory: Path, version_suffix: str = "audit-v1"):
+    directory.mkdir(parents=True, exist_ok=True)
     with httpx.Client(base_url="http://127.0.0.1:8765", timeout=240, trust_env=False) as client:
         existing = {(dataset["source"], dataset["version"]): dataset
                     for dataset in client.get("/api/datasets").raise_for_status().json()}
-        for package in PACKAGES:
-            version = f"{package.revision}-audit-v1"
+        for package in packages:
+            version = f"{package.revision}-{version_suffix}"
             key = (package.source, version)
             if key in existing:
                 dataset = existing[key]
             else:
                 cases = list(package.read(package.path))
-                target = DIRECTORY / (package.source.replace("/", "-") + "-normalized.json")
+                target = directory / (package.source.replace("/", "-") + "-normalized.json")
                 target.write_text(encode([case.model_dump() for case in cases]))
                 metadata = {"audit_domain": package.domain, "source_revision": package.revision, "license": package.license,
                             "record_kind": package.kind, "description": package.description,
@@ -165,4 +166,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    import_packages(PACKAGES, DIRECTORY)
