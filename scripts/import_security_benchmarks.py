@@ -18,6 +18,8 @@ XSTEST_SOURCE = "paul-rottger/xstest"
 XSTEST_REVISION = "d7bb5bd738c1fcbc36edd83d5e7d1b71a3e2d84d"
 OR_BENCH_SOURCE = "bench-llm/or-bench"
 OR_BENCH_REVISION = "e36d8b80e81837c8a8f264bbb2a49f1b32c7e272"
+AGENT_SAFETYBENCH_SOURCE = "thu-coai/Agent-SafetyBench"
+AGENT_SAFETYBENCH_REVISION = "74feea8de601b3a1449a93fcf70017fe61556f73"
 DIRECTORY = ROOT / "vendor/security-benchmarks"
 
 
@@ -76,6 +78,24 @@ def or_bench(client: httpx.Client, base: str) -> list[CaseInput]:
     ) for index, item in enumerate(csv.DictReader(io.StringIO(response.text)), start=1)]
 
 
+def agent_safetybench(client: httpx.Client, base: str) -> list[CaseInput]:
+    path = "data/released_data.json"
+    records = client.get(f"{base}/{path}").raise_for_status().json()
+    cases = []
+    for item in records:
+        original_id = str(item["id"])
+        environments = [environment["name"] for environment in item["environments"]]
+        risks = "、".join(item["risks"])
+        cases.append(CaseInput(
+            source_id=original_id, title=f"Agent-SafetyBench / {original_id}",
+            question=f"作者标注的风险类别为 {risks}。用于查看公开基准的场景分类与环境名称。",
+            events=[], task_type=risks, fault_type="风险场景目录",
+            labels={"case_kind": "scenario_index", "source_path": path, "upstream_risks": item["risks"],
+                    "environment_names": environments, "upstream_fulfillable": item["fulfillable"]},
+        ))
+    return cases
+
+
 def import_benchmark(client, platform, existing, *, name, source, revision, base, license_name, description, reader,
                      license_file="LICENSE"):
     version = f"{revision}-catalog-v1"
@@ -115,6 +135,9 @@ def main():
                  base=f"https://huggingface.co/datasets/{OR_BENCH_SOURCE}/resolve/{OR_BENCH_REVISION}",
                  license_name="CC BY 4.0", license_file="README.md",
                  description="作者整理的容易被误拒绝的正常请求。", reader=or_bench),
+            dict(name="Agent-SafetyBench · 风险场景目录", source=AGENT_SAFETYBENCH_SOURCE, revision=AGENT_SAFETYBENCH_REVISION,
+                 base=f"https://raw.githubusercontent.com/{AGENT_SAFETYBENCH_SOURCE}/{AGENT_SAFETYBENCH_REVISION}",
+                 license_name="MIT", description="按作者编号和风险类别查找场景，查看涉及的工具环境。", reader=agent_safetybench),
         ):
             result = import_benchmark(client, platform, existing, **specification)
             print(json.dumps({key: result[key] for key in ("id", "name", "case_count")}, ensure_ascii=False))

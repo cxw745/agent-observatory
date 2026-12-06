@@ -2,7 +2,8 @@ import { expect, test } from "@playwright/test";
 
 test("评价任务目录可以浏览且没有回放入口", async ({ page }) => {
   await page.goto("/#page=datasets");
-  for (const [name, count] of [["AgentDojo", 86], ["AgentHarm", 208], ["XSTest", 250], ["OR-Bench", 1319]] as const) {
+  for (const [name, count] of [["AgentDojo", 86], ["AgentHarm", 208], ["XSTest", 250], ["OR-Bench", 1319],
+    ["Agent-SafetyBench · 风险场景目录", 2000]] as const) {
     await page.locator(".dataset-card").filter({ hasText: name }).click();
     await expect(page.getByText(`共 ${count.toLocaleString()} 条`, { exact: false })).toBeVisible();
     await expect(page.getByRole("button", { name: "回放", exact: true }).first()).toBeDisabled();
@@ -16,12 +17,13 @@ test("安全案例分类、真实回放与Opik入口", async ({ page, request, c
   await page.goto("/#page=datasets");
   await expect(page.getByLabel("审计方向")).toHaveValue("security");
   await expect(page.getByRole("link", { name: "Opik 原生观测" })).toBeVisible();
-  await expect(page.getByRole("button", { name: /R-Judge · 作者原始安全数据/ })).toBeVisible();
-  await expect(page.getByRole("button", { name: /Who&When · Hand-Crafted/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "R-Judge", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Who&When", exact: true })).toHaveCount(0);
   await page.getByLabel("审计方向").selectOption("reliability");
-  await expect(page.getByRole("button", { name: /Who&When · Hand-Crafted/ })).toBeVisible();
-  await expect(page.getByRole("button", { name: /R-Judge · 作者原始安全数据/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Who&When", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "R-Judge", exact: true })).toHaveCount(0);
   await page.getByLabel("审计方向").selectOption("security");
+  await page.getByRole("button", { name: "R-Judge", exact: true }).click();
   await page.getByRole("button", { name: /R-Judge · 作者原始安全数据/ }).click();
   await expect(page.getByText(/共 571 条/)).toBeVisible();
   await page.getByRole("button", { name: "回放", exact: true }).first().click();

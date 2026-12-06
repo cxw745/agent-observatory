@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
-import { Database, ListChecks, Play, Save, Search, Upload } from "lucide-react";
+import { ListChecks, Play, Save, Upload } from "lucide-react";
 import { api, post, pretty, RecordData } from "../api";
 import { Badge, Empty, EventRow, JsonView, Modal, Panel } from "../components";
 import { BatchRunner } from "./BatchRunner";
+import { DatasetLibrary } from "./DatasetLibrary";
 import { DatasetUpload } from "./DatasetUpload";
 
 type Props = {
@@ -41,9 +42,6 @@ export function Datasets({ initialDataset, datasets, registry, modelConfigured, 
   const cases = loadedCases?.path === casesPath ? loadedCases : emptyCases;
   const selectedDataset = datasets.find(item => item.id === dataset);
   const publishedCount = selectedDataset?.metadata.published_count;
-  const libraryNeedle = libraryQuery.trim().toLowerCase();
-  const library = datasets.filter(item => (!domain || item.audit_domain === domain || item.case_domains?.includes(domain))
-    && (!libraryNeedle || `${item.name} ${item.source}`.toLowerCase().includes(libraryNeedle)));
 
   useEffect(() => {
     const request = new AbortController();
@@ -122,43 +120,9 @@ export function Datasets({ initialDataset, datasets, registry, modelConfigured, 
         </div>
         <button className="button primary" onClick={() => setUpload(true)}><Upload size={17} />导入数据</button>
       </div>
-      <Panel title="数据集目录" actions={<button className="text-button" onClick={clearFilters}>全部数据</button>}>
-        <div className="filters library-filters">
-          <label>审计方向
-            <select value={domain} onChange={event => { setDomain(event.target.value); setDataset(""); setOffset(0); }}>
-              <option value="security">安全审计</option>
-              <option value="reliability">可靠性诊断</option>
-              <option value="task_input">任务输入</option>
-              <option value="unclassified">未分类</option>
-              <option value="">全部方向</option>
-            </select>
-          </label>
-          <label className="search-input">查找数据集
-            <span className="input-icon"><Search size={16} /><input type="search" value={libraryQuery}
-              onChange={event => setLibraryQuery(event.target.value)} placeholder="数据集名称或来源" /></span>
-          </label>
-        </div>
-        <div className="dataset-grid">
-          {library.map(item => (
-            <button key={item.id} className={`dataset-card ${dataset === item.id ? "selected" : ""}`}
-              aria-pressed={dataset === item.id} onClick={() => {
-                setDataset(dataset === item.id ? "" : item.id);
-                setOffset(0);
-              }}>
-              <span className="dataset-icon"><Database size={18} /></span>
-              <span className="dataset-format">{item.format}</span>
-              <h3>{item.name}</h3>
-              <p>{item.metadata.description ?? item.source}</p>
-              <footer>
-                <strong>{item.case_count.toLocaleString()} <small>条案例</small></strong>
-                <span>{item.metadata.record_kind === "benchmark_catalog" ? "评价任务目录"
-                  : item.metadata.record_kind === "historical_trajectory" ? "可回放轨迹" : item.version}</span>
-              </footer>
-            </button>
-          ))}
-        </div>
-        {library.length === 0 && <Empty>{datasets.length ? "没有匹配的数据集。" : "正在读取数据集…"}</Empty>}
-      </Panel>
+      <DatasetLibrary datasets={datasets} dataset={dataset} domain={domain} search={libraryQuery} onSearch={setLibraryQuery}
+        onDomain={value => { setDomain(value); setDataset(""); setOffset(0); }} onClear={clearFilters}
+        onSelect={id => { setDataset(dataset === id ? "" : id); setOffset(0); }} />
       <Panel
         id="dataset-cases" title={selectedDataset?.name ?? "案例目录"}
         subtitle={cases === emptyCases ? "正在读取案例…" : `共 ${cases.total.toLocaleString()} 条${publishedCount

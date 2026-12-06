@@ -94,6 +94,7 @@ test("公开数据、案例回放、六环节与来源页面使用真实后端",
   await page.getByRole("button", { name: "数据集管理", exact: true }).click();
   await page.getByLabel("审计方向").selectOption("reliability");
   await expect(page.locator(".dataset-card").first()).toBeVisible();
+  await page.getByRole("button", { name: "Who&When", exact: true }).click();
   await page.getByRole("button", { name: /Who&When · Hand-Crafted/ }).click();
   await expect(page.getByText(/共 58 条/)).toBeVisible();
   await page.getByRole("button", { name: "回放", exact: true }).first().click();
@@ -147,6 +148,50 @@ test("数据目录支持名称筛选与键盘关闭弹窗", async ({ page }) => 
   await expect(importer).toBeFocused();
 });
 
+test("同一系列收起全部子集，可按名称及入库时间排序并直达子集", async ({ page, request }) => {
+  const response = await request.get("/api/datasets");
+  expect(response.ok()).toBeTruthy();
+  const datasets = await response.json();
+  const members = datasets.filter((item: { name: string }) => item.name.startsWith("R-Judge · "));
+  expect(members.length).toBeGreaterThanOrEqual(3);
+  await page.goto("/#page=datasets");
+  const group = page.getByRole("button", { name: "R-Judge", exact: true });
+  await expect(group).toHaveAttribute("aria-expanded", "false");
+  await expect(page.getByRole("button", { name: "HINTBench", exact: true })).toHaveAttribute("aria-expanded", "false");
+  await expect(page.getByRole("button", { name: "ATBench", exact: true })).toHaveAttribute("aria-expanded", "false");
+  await expect(page.getByRole("button", { name: /R-Judge · 非攻击风险/ })).toHaveCount(0);
+  await group.press("Enter");
+  await expect(group).toHaveAttribute("aria-expanded", "true");
+  const cards = page.locator(".dataset-family-entries .dataset-card");
+  await expect(cards).toHaveCount(members.length);
+
+  const sort = page.getByLabel("目录排序");
+  const names = await cards.locator("h3").allTextContents();
+  await sort.selectOption("name-desc");
+  expect(await cards.locator("h3").allTextContents()).toEqual(names.toReversed());
+  for (const [order, direction] of [["date-desc", -1], ["date-asc", 1]] as const) {
+    await sort.selectOption(order);
+    const times = await cards.locator("time").evaluateAll(nodes => nodes.map(node => Date.parse((node as HTMLTimeElement).dateTime)));
+    expect(times.length).toBe(members.length);
+    expect(times).toEqual(times.toSorted((first, second) => direction * (first - second)));
+    const familyTimes = await page.locator(".dataset-grid > button time, .dataset-family-toggle time")
+      .evaluateAll(nodes => nodes.map(node => Date.parse((node as HTMLTimeElement).dateTime)));
+    expect(familyTimes.length).toBeGreaterThan(1);
+    expect(familyTimes).toEqual(familyTimes.toSorted((first, second) => direction * (first - second)));
+  }
+
+  const search = page.getByRole("searchbox", { name: "查找数据集" });
+  await search.fill("RJudge_injection.json");
+  await expect(group).toHaveAttribute("aria-expanded", "true");
+  await expect(cards).toHaveCount(1);
+  await cards.first().click();
+  await expect(page.getByRole("heading", { name: "R-Judge · 提示注入", level: 2 })).toBeVisible();
+  const injection = members.find((item: { source: string }) => item.source === "RJudge_injection.json");
+  await page.goto(`/#page=datasets&dataset=${injection.id}`);
+  await expect(group).toHaveAttribute("aria-expanded", "true");
+  await expect(page.getByRole("button", { name: /R-Judge · 提示注入/ })).toHaveAttribute("aria-pressed", "true");
+});
+
 test("数据集链接可直接打开 Who&When Pro 并显示发布量与入库量", async ({ page, request }) => {
   const response = await request.get("/api/datasets");
   expect(response.ok()).toBeTruthy();
@@ -165,6 +210,7 @@ test("窄屏页面可以阅读与切换数据集", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "执行观测与故障诊断", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "数据集管理", exact: true }).click();
   await expect(page.getByRole("heading", { name: "数据集管理", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "R-Judge", exact: true }).click();
   await page.getByRole("button", { name: /R-Judge · 作者原始安全数据/ }).click();
   await expect(page.locator(".batch-choice").first()).toBeVisible();
   const fits = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
@@ -186,6 +232,7 @@ test("窄屏执行与比较页保留导航并容纳真实记录", async ({ page 
 
 test("当前案例可以批量运行并查询独立结果", async ({ page }) => {
   await page.goto("/#page=datasets");
+  await page.getByRole("button", { name: "R-Judge", exact: true }).click();
   await page.getByRole("button", { name: /R-Judge · 作者原始安全数据/ }).click();
   const choices = page.locator(".batch-choice input");
   await expect(choices.first()).toBeVisible();

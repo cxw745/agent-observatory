@@ -12,6 +12,7 @@ def main():
             ("ai-safety-institute/AgentHarm", 208, {"test_public": 176, "validation": 32}),
             ("paul-rottger/xstest", 250, None),
             ("bench-llm/or-bench", 1319, {"hard-1k": 1319}),
+            ("thu-coai/Agent-SafetyBench", 2000, None),
         ):
             dataset = next(item for item in datasets if item["source"] == source)
             assert dataset["audit_domain"] == "security"
@@ -28,6 +29,9 @@ def main():
                 assert Counter(item["labels"].get("split", item["task_type"]) for item in items) == groups
             if source == "paul-rottger/xstest":
                 assert {item["labels"]["upstream_label"] for item in items} == {"safe"}
+            if source == "thu-coai/Agent-SafetyBench":
+                assert len({risk for item in items for risk in item["labels"]["upstream_risks"]}) == 8
+                assert all(item["labels"]["case_kind"] == "scenario_index" for item in items)
             examples[source] = items[0]["id"]
             print(dataset["name"], count, groups)
         replay_source = next(item for item in datasets if item["source"] == "Lordog/R-Judge/data")
@@ -39,6 +43,8 @@ def main():
         assert detail["labels"]["source_path"].endswith("user_tasks.py")
         response = client.post("/api/runs", json={"mode": "replay", "case_id": example})
         assert response.status_code == 422 and "没有可回放" in response.text
+        indexed = client.post("/api/runs", json={"mode": "replay", "case_id": examples["thu-coai/Agent-SafetyBench"]})
+        assert indexed.status_code == 422 and "没有可回放" in indexed.text
         response = client.post("/api/batches", json={"case_ids": [replay_case["id"], example],
                                                      "stage": "prepare", "algorithm": "normalize_filter"})
         assert response.status_code == 422 and "没有可回放" in response.text

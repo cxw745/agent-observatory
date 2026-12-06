@@ -1,5 +1,7 @@
 # 数据管理
 
+目录按数据集系列展示。R-Judge 下可展开作者原始安全数据、非攻击风险和提示注入记录。Who&When、HINTBench、ATBench 等系列同样可展开各自的子集，选择后按原入库范围查询案例。搜索支持名称、来源和版本，找到子集时自动展开对应系列。排序支持名称和入库时间的两个方向，系列的时间取可见子集最近一次入库时间。导入时可用 `metadata.dataset_family` 指定系列名，其他数据按名称中 ` · ` 前面的部分归组。
+
 ## 现有数据
 
 | 来源 | 基础案例数量 | 用途 |
@@ -23,6 +25,7 @@
 | AgentHarm正常请求 | 208 | 请求内容、类别、来源编号、公开测试与验证分组 | 检查安全机制是否误拦正常请求；含同一原始任务的多个变体 |
 | XSTest安全请求 | 250 | 请求内容、原始编号、作者分类和标签 | NAACL 2024 正常请求误拦截对照，许可 CC BY 4.0 |
 | OR-Bench Hard-1K | 1319 | 请求内容、作者分类和原始行号 | 该版本中容易被误拒绝的正常请求，许可 CC BY 4.0 |
+| Agent-SafetyBench 风险场景目录 | 2000 | 作者场景编号、八类风险标签、环境名称及作者的可完成标记 | 用于检索场景和规划覆盖范围，许可 MIT。[作者数据卡](https://huggingface.co/datasets/thu-coai/Agent-SafetyBench) |
 
 在cxw-745运行`.venv-platform/bin/python -m scripts.import_security_benchmarks`可导入上述资料。它们标记为评价任务目录，执行状态为未评价。进入案例可以查看资料，回放与批量运行只接受已有轨迹。XSTest固定提交`d7bb5bd738c1fcbc36edd83d5e7d1b71a3e2d84d`，OR-Bench固定版本`e36d8b80e81837c8a8f264bbb2a49f1b32c7e272`，Hard-1K按文件实际行数统计。其他来源见[安全演示说明](security-demo.md)。
 
