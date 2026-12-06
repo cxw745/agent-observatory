@@ -7,7 +7,9 @@ test("顶部导航进入站内观测，使用实际 Opik 数据和原始轨迹�
   const dashboard = await response.json();
   expect(dashboard.trace_count).toBeGreaterThan(0);
   expect(dashboard.duration_p90_ms).toBeGreaterThan(0);
-  const trace = dashboard.traces[0];
+  const trace = dashboard.traces.find((record: {run_id: string | null; span_count: number | null}) =>
+    record.run_id && (record.span_count ?? 0) > 5);
+  expect(trace).toBeDefined();
 
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Opik 项目观测", exact: true })).toBeVisible();
@@ -25,6 +27,10 @@ test("顶部导航进入站内观测，使用实际 Opik 数据和原始轨迹�
   await expect(page.locator(".opik-raw-record .json-view")).toContainText(trace.id);
   await timeline.locator("summary").first().click();
   await expect(timeline.locator(".json-view:visible")).toHaveCount(1);
+  await page.getByLabel("每页调用数").selectOption("5");
+  await expect(timeline.locator("summary")).toHaveCount(5);
+  await page.getByRole("button", { name: "下一页", exact: true }).click();
+  await expect(page.getByRole("navigation", { name: "调用记录分页" })).toContainText("第 2 /");
   await page.locator("#opik-trace-detail").getByText("Opik 原生入口", { exact: true }).click();
   await expect(page.getByRole("link", { name: "在 Opik 打开此轨迹", exact: true })).toHaveAttribute("href", new RegExp(trace.id));
   expect(page.context().pages()).toHaveLength(1);

@@ -80,34 +80,31 @@ def dashboard_data() -> dict:
                 "traces": [trace_summary(trace) for trace in traces.content]}
 
 
-TRACE_PAGE_SIZE = 50
-
-
-def trace_detail(client: Opik, trace: TracePublic, page: int) -> dict:
+def trace_detail(client: Opik, trace: TracePublic, page: int, page_size: int) -> dict:
     spans = client.rest_client.spans.get_spans_by_project(
-        project_id=trace.project_id, trace_id=trace.id, page=page, size=TRACE_PAGE_SIZE, truncate=False,
+        project_id=trace.project_id, trace_id=trace.id, page=page, size=page_size, truncate=False,
     )
     ordered = sorted(spans.content, key=lambda span: span.start_time)
     return {
         "raw_trace": trace.model_dump(mode="json", exclude_none=True),
         "page": page,
-        "page_size": TRACE_PAGE_SIZE,
+        "page_size": page_size,
         "total": spans.total,
         "spans": [span.model_dump(mode="json") for span in ordered],
     }
 
 
-def dashboard_trace(trace_id: str, page: int) -> dict:
+def dashboard_trace(trace_id: str, page: int, page_size: int) -> dict:
     with read_client() as client:
         project = configured_project(client)
         trace = client.get_trace_content(trace_id)
         if trace.project_id != project.id:
             raise KeyError("该追踪不在当前 Opik 项目中")
         trace_url = get_project_url_by_trace_id(trace_id, settings.opik_public_url.rstrip("/") + "/api/")
-        return {"trace": trace_summary(trace), "trace_url": trace_url, **trace_detail(client, trace, page)}
+        return {"trace": trace_summary(trace), "trace_url": trace_url, **trace_detail(client, trace, page, page_size)}
 
 
-def read_observation(store: Store, run_id: str, page: int) -> dict:
+def read_observation(store: Store, run_id: str, page: int, page_size: int) -> dict:
     store.get("runs", run_id)
     job = next((item for item in store.jobs(run_id) if item["stage"] == "observe" and item["state"] == "succeeded"), None)
     if job is None:
@@ -117,7 +114,7 @@ def read_observation(store: Store, run_id: str, page: int) -> dict:
         trace = client.get_trace_content(links["trace_id"])
         if trace.metadata.get("source_run_id") != run_id:
             raise ValueError("Opik 追踪对应的执行编号与当前记录不一致")
-        return {"available": True, "name": trace.name, "links": links, **trace_detail(client, trace, page)}
+        return {"available": True, "name": trace.name, "links": links, **trace_detail(client, trace, page, page_size)}
 
 
 class ObservationPublisher:

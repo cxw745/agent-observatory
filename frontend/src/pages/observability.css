@@ -63,6 +63,8 @@
 .opik-raw-record { margin-block: 10px; }
 .opik-raw-record > summary { cursor: pointer; color: var(--ink); font-weight: 620; }
 .opik-sync-status { display: flex; flex-wrap: wrap; align-items: center; gap: 7px 12px; }
+.opik-pagination { flex-wrap: wrap; justify-content: flex-start; padding-inline: 0; }
+.opik-pagination label { display: flex; align-items: center; gap: 6px; }
 
 @media(max-width: 880px) {
   .opik-workspace-columns { grid-template-columns: minmax(0, 1fr); gap: 0; }

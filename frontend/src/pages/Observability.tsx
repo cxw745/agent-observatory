@@ -116,7 +116,10 @@ export function Observability({ options, selectedRun, onEvidence }: {
   const needle = search.trim().toLowerCase();
   const visible = (data?.traces ?? []).filter(trace => (!mode || trace.mode === mode)
     && (!needle || `${trace.name ?? ""} ${trace.id} ${trace.run_id ?? ""}`.toLowerCase().includes(needle)));
-  const current = visible.find(trace => trace.id === selectedId) ?? visible.find(trace => trace.run_id === selectedRun) ?? visible[0];
+  const current = visible.find(trace => trace.id === selectedId)
+    ?? visible.find(trace => trace.run_id === selectedRun)
+    ?? visible.find(trace => trace.run_id && (trace.span_count ?? 0) > 0)
+    ?? visible[0];
   const traceId = current?.id;
   const runId = current?.run_id;
 

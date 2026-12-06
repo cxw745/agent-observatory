@@ -96,8 +96,8 @@ def observation_dashboard():
 
 
 @app.get("/api/observation/traces/{trace_id}")
-def observation_trace(trace_id: UUID, page: int = Query(1, ge=1)):
-    return dashboard_trace(str(trace_id), page)
+def observation_trace(trace_id: UUID, page: int = Query(1, ge=1), page_size: int = Query(50, ge=1, le=50)):
+    return dashboard_trace(str(trace_id), page, page_size)
 
 
 @app.get("/api/models")
@@ -338,8 +338,8 @@ async def publish_observation(run_id: str):
 
 
 @app.get("/api/runs/{run_id}/observation")
-def observation_details(run_id: str, page: int = Query(1, ge=1)):
-    return read_observation(store, run_id, page)
+def observation_details(run_id: str, page: int = Query(1, ge=1), page_size: int = Query(50, ge=1, le=50)):
+    return read_observation(store, run_id, page, page_size)
 
 
 @app.get("/api/jobs/{job_id}")

@@ -20,6 +20,7 @@ export function TraceReader({ path, revision, showNativeLink = false }: {
   showNativeLink?: boolean;
 }) {
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(50);
   const [retry, setRetry] = useState(0);
   const [rawOpen, setRawOpen] = useState(false);
   const [result, setResult] = useState<TracePage | null>(null);
@@ -29,13 +30,13 @@ export function TraceReader({ path, revision, showNativeLink = false }: {
     const request = new AbortController();
     setError("");
     setResult(null);
-    api<TracePage>(`${path}?page=${page}`, { signal: request.signal }).then(payload => {
+    api<TracePage>(`${path}?page=${page}&page_size=${pageSize}`, { signal: request.signal }).then(payload => {
       if (!request.signal.aborted) setResult(payload);
     }).catch(reason => {
       if (!request.signal.aborted) setError(reason.message);
     });
     return () => request.abort();
-  }, [path, page, retry, revision]);
+  }, [path, page, pageSize, retry, revision]);
 
   if (error) return <div className="error-banner panel-feedback" role="alert">
     <span>{error}</span><button className="button compact" onClick={() => setRetry(value => value + 1)}>重新读取</button>
@@ -50,7 +51,13 @@ export function TraceReader({ path, revision, showNativeLink = false }: {
       {rawOpen && <JsonView value={result.raw_trace} />}
     </details>
     <ObservationTimeline spans={result.spans} total={result.total} />
-    {pages > 1 && <nav className="pagination" aria-label="调用记录分页">
+    {result.total > 0 && <nav className="pagination opik-pagination" aria-label="调用记录分页">
+      <label>每页调用数 <select value={pageSize} onChange={event => {
+        setPage(1);
+        setPageSize(Number(event.target.value));
+      }}>
+        {[5, 25, 50].map(size => <option value={size} key={size}>{size} 条</option>)}
+      </select></label>
       <span>第 {result.page} / {pages} 页</span>
       <button className="button compact" disabled={page === 1} onClick={() => setPage(page - 1)}>上一页</button>
       <button className="button compact" disabled={page >= pages} onClick={() => setPage(page + 1)}>下一页</button>

@@ -50,12 +50,13 @@ def main():
             spans = opik.rest_client.spans.get_spans_by_project(project_id=recorded.project_id, trace_id=result["trace_id"], size=1000)
             expected_spans = result["job_spans"] + result["model_spans"] + result["tool_spans"]
             assert spans.total == expected_spans, (spans.total, expected_spans)
-            visible_detail = client.get(f"/api/runs/{run['id']}/observation").raise_for_status().json()
+            detail_path = f"/api/runs/{run['id']}/observation"
+            visible_detail = client.get(detail_path, params={"page_size": 5}).raise_for_status().json()
             assert visible_detail["raw_trace"]["input"] == recorded.input
             assert visible_detail["total"] == spans.total
             available_ids = {span["id"] for span in visible_detail["spans"]}
             for page in range(2, (spans.total + visible_detail["page_size"] - 1) // visible_detail["page_size"] + 1):
-                extra = client.get(f"/api/runs/{run['id']}/observation", params={"page": page}).raise_for_status().json()
+                extra = client.get(detail_path, params={"page": page, "page_size": 5}).raise_for_status().json()
                 page_ids = {span["id"] for span in extra["spans"]}
                 assert available_ids.isdisjoint(page_ids)
                 available_ids.update(page_ids)
