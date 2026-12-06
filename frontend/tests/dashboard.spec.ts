@@ -21,9 +21,12 @@ test("顶部导航进入站内观测，使用实际 Opik 数据和原始轨迹�
   await expect(page.getByRole("list", { name: "最近追踪列表" }).getByRole("listitem")).toHaveCount(1);
   const timeline = page.getByRole("region", { name: "Opik 内嵌调用列表" });
   await expect(timeline.locator("summary").first()).toBeVisible();
+  await page.getByText("查看原始轨迹 JSON", { exact: true }).click();
+  await expect(page.locator(".opik-raw-record .json-view")).toContainText(trace.id);
   await timeline.locator("summary").first().click();
   await expect(timeline.locator(".json-view:visible")).toHaveCount(1);
-  await expect(page.getByRole("link", { name: "查看原始轨迹", exact: true })).toHaveAttribute("href", new RegExp(trace.id));
+  await page.locator("#opik-trace-detail").getByText("Opik 原生入口", { exact: true }).click();
+  await expect(page.getByRole("link", { name: "在 Opik 打开此轨迹", exact: true })).toHaveAttribute("href", new RegExp(trace.id));
   expect(page.context().pages()).toHaveLength(1);
   await page.setViewportSize({ width: 320, height: 740 });
   await expect(navigation).toBeInViewport();

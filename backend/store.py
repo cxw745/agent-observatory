@@ -131,11 +131,27 @@ class Store:
             db.execute("UPDATE observation_links SET metadata=? WHERE destination=? AND kind=? AND source_id=?",
                        (encode(metadata), destination, kind, source_id))
 
-    def queue_observation(self, run_id: str):
+    def queue_observation(self, run_id: str, *, manual: bool = False, after_archive: bool = False) -> dict | None:
         with self.connect() as db:
-            pending = db.execute("SELECT 1 FROM jobs WHERE run_id=? AND state='queued'", (run_id,)).fetchone()
-        if pending is None:
-            return self.create_job(run_id, "observe", "opik_publish", {}, [])
+            db.execute("BEGIN IMMEDIATE")
+            pending = db.execute("""SELECT * FROM jobs WHERE run_id=? AND stage='observe'
+                                    AND (state='queued' OR (state='running' AND NOT ?))
+                                    ORDER BY created_at DESC LIMIT 1""", (run_id, after_archive)).fetchone()
+            if pending:
+                return self.decode(dict(pending)) if manual else None
+            if not manual and db.execute("SELECT 1 FROM jobs WHERE run_id=? AND state='queued'", (run_id,)).fetchone():
+                return None
+            job_id = uuid4().hex
+            db.execute("""INSERT INTO jobs(id,run_id,stage,algorithm,params,input_event_ids,state,created_at)
+                          VALUES (?,?,'observe','opik_publish','{}','[]','queued',?)""", (job_id, run_id, now()))
+        return self.get("jobs", job_id)
+
+    def latest_collection_case(self, run_id: str) -> str | None:
+        with self.connect() as db:
+            row = db.execute("""SELECT c.id FROM cases c JOIN datasets d ON c.dataset_id=d.id
+                                WHERE d.source='agent-observatory/live' AND c.source_id=?
+                                ORDER BY c.rowid DESC LIMIT 1""", (run_id,)).fetchone()
+        return row["id"] if row else None
 
     @staticmethod
     def decode(record: dict) -> dict:

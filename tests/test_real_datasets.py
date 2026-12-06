@@ -1,4 +1,5 @@
 import json
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from uuid import UUID
 
@@ -163,3 +164,12 @@ async def test_pipeline_queues_one_observation_after_pending_work(library):
     assert published["stage"] == "observe"
     assert store.queue_observation(run["id"]) is None
     assert len([job for job in store.jobs(run["id"]) if job["stage"] == "observe"]) == 1
+    assert store.next_job()["id"] == published["id"]
+    assert store.queue_observation(run["id"], manual=True)["id"] == published["id"]
+    follow_up = store.queue_observation(run["id"], after_archive=True)
+    assert follow_up["id"] != published["id"]
+    assert store.queue_observation(run["id"], after_archive=True) is None
+    independent = replay_case(store, case_id)
+    with ThreadPoolExecutor(max_workers=6) as executor:
+        submitted = list(executor.map(lambda _: store.queue_observation(independent["id"], manual=True), range(6)))
+    assert len({job["id"] for job in submitted}) == 1

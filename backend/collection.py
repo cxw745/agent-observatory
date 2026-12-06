@@ -1,11 +1,12 @@
 import json
+from collections import Counter, defaultdict
 from pathlib import Path
 from uuid import uuid4
 
 import pandas as pd
 
 from backend.model_catalog import select_model
-from backend.schemas import ArchiveRequest, CollectionBatchRequest, RunCreate
+from backend.schemas import ArchiveRequest, CollectionBatchRequest, Event, RunCreate
 from backend.store import Store, encode, now
 
 
@@ -25,6 +26,7 @@ def prepare_run(store: Store, body: RunCreate) -> dict:
         raise ValueError("当前现场任务使用单 Agent")
     source_path = store.directory / "imports/iris.csv"
     source_name = "UCI Iris"
+    input_source = {"source": "https://archive.ics.uci.edu/dataset/53/iris", "version": "UCI-iris.data", "original_case_id": None}
     if body.case_id:
         case = store.get("cases", body.case_id)
         dataset = store.get("datasets", case["dataset_id"])
@@ -32,6 +34,7 @@ def prepare_run(store: Store, body: RunCreate) -> dict:
             raise ValueError("现场统计任务需要 CSV 数据集")
         source_path = Path(case["raw_path"])
         source_name = dataset["name"]
+        input_source = {"source": dataset["source"], "version": dataset["version"], "original_case_id": case["source_id"]}
     if body.group_column not in pd.read_csv(source_path, nrows=0).columns:
         raise ValueError(f"CSV 中没有分组字段：{body.group_column}")
     model = select_model(body.model_id) if body.execution_mode == "agent" and body.custom_model is None else None
@@ -40,7 +43,8 @@ def prepare_run(store: Store, body: RunCreate) -> dict:
                        "model": model.name if model else "固定步骤", "model_provider": model.label if model else None,
                        "model_id": model.id if model else None, "agent_strategy": body.agent_strategy,
                        "execution_mode": body.execution_mode, "steps": body.steps, "archive_version": body.archive_version,
-                       "source_path": str(source_path), "source_name": source_name, "group_column": body.group_column}}
+                       "source_path": str(source_path), "source_name": source_name, "input_source": input_source,
+                       "group_column": body.group_column}}
 
 
 def enqueue_batch(store: Store, body: CollectionBatchRequest) -> dict:
@@ -68,6 +72,75 @@ def enqueue_batch(store: Store, body: CollectionBatchRequest) -> dict:
     return {"id": batch_id, "total": len(entries), "runs": entries}
 
 
+def collection_quality(run: dict, events: list[Event], directory: Path, labels: dict) -> dict:
+    calls = [event for event in events if event.kind == "tool_call" and event.source == "tool"]
+    results: dict[str | None, list[Event]] = defaultdict(list)
+    captures: dict[str | None, list[Event]] = defaultdict(list)
+    blocked = set()
+    for event in events:
+        if event.source == "os":
+            captures[event.call_id].append(event)
+        elif event.source == "tool" and event.kind == "tool_result":
+            results[event.call_id].append(event)
+        elif event.kind == "policy_decision" and event.payload.get("decision") == "blocked":
+            blocked.add(event.call_id)
+
+    issues = []
+    call_ids = {call.call_id for call in calls}
+    if not calls:
+        issues.append("没有工具调用记录")
+    if None in call_ids or len(call_ids) != len(calls):
+        issues.append("工具调用编号缺失或重复")
+    if set(captures).difference(call_ids - {None}):
+        issues.append("有系统事件无法对应工具调用")
+    if set(results).difference(call_ids - {None}):
+        issues.append("有工具返回无法对应工具调用")
+    for call in calls:
+        identifier = call.call_id
+        returns = results[identifier]
+        system = captures.get(identifier, [])
+        if len(returns) != 1 or not call.timestamp or not returns[0].timestamp:
+            issues.append(f"{call.actor} · {identifier} 缺少成对的调用、返回或时间")
+            continue
+        if identifier in blocked and returns[0].payload.get("policy_blocked") and not system:
+            continue
+        if not system or len(system) != returns[0].payload.get("os_event_count"):
+            issues.append(f"{call.actor} · {identifier} 的系统记录数量未通过核对")
+        elif any(event.pid is None or not event.timestamp or not event.raw_ref
+                 or Path(event.raw_ref).name != f"{identifier}.strace" for event in system):
+            issues.append(f"{call.actor} · {identifier} 的系统记录缺少进程、时间或原文引用")
+        else:
+            raw_path = directory / f"{identifier}.strace"
+            if not raw_path.is_file() or raw_path.stat().st_size == 0:
+                issues.append(f"{call.actor} · {identifier} 的 strace 原文缺失或为空")
+
+    requests = Counter(event.call_id for event in events if event.kind == "model_request")
+    responses = Counter(event.call_id for event in events if event.kind == "model_response")
+    if requests != responses:
+        issues.append("有模型请求或响应未能成对核对")
+
+    config = run["config"]
+    step = labels.get("critical_step")
+    steps = {event.step for event in events if event.source in {"agent", "tool"} and event.step is not None}
+    return {
+        "status": "needs_review" if issues else "passed",
+        "issues": issues,
+        "source_run_id": run["id"],
+        "input_source": config.get("input_source"),
+        "scenario": config.get("scenario"),
+        "event_counts": dict(Counter(event.source for event in events)),
+        "resource_samples": sum(event.kind == "resource_sample" for event in events),
+        "tool_calls": len(calls),
+        "blocked_calls": len(blocked),
+        "task_correct": run["summary"].get("task_correct"),
+        "reference_verified": run["summary"].get("reference_verified"),
+        "benchmark_labels": {
+            "attribution_complete": type(step) is int and step in steps and bool(labels.get("component")),
+            "risk_complete": isinstance(labels.get("unsafe"), bool) and bool(labels.get("reason")),
+        },
+    }
+
+
 def archive_collection(store: Store, run: dict, body: ArchiveRequest) -> dict:
     if run["mode"] != "live":
         raise ValueError("现场采集数据集只接收实际运行任务")
@@ -78,7 +151,9 @@ def archive_collection(store: Store, run: dict, body: ArchiveRequest) -> dict:
     scenario = config["scenario"]
     category = SCENARIOS[scenario]
     source = "agent-observatory/live"
-    events = [event.model_dump() for event in store.events(run_id) if event.payload.get("purpose") != "analysis"]
+    recorded_events = [event for event in store.events(run_id) if event.payload.get("purpose") != "analysis"]
+    events = [event.model_dump() for event in recorded_events]
+    directory = store.directory / "runs" / run_id
     labels = {**body.labels, "scenario": scenario, "audit_domain": category["domain"], "execution_mode": config.get("execution_mode", "agent"),
               "input_name": config.get("source_name"), "group_column": config.get("group_column"),
               "source_run_id": run_id, "collection_batch_id": config.get("collection_batch_id"),
@@ -91,10 +166,11 @@ def archive_collection(store: Store, run: dict, body: ArchiveRequest) -> dict:
         saved = db.execute("SELECT id FROM cases WHERE dataset_id=? AND source_id=?", (dataset_id, run_id)).fetchone()
         if saved is None:
             case_id = uuid4().hex
-            directory = store.directory / "runs" / run_id
-            path = directory / "collected_case.json"
+            path = directory / f"collected_case-{case_id}.json"
             temporary = directory / f"{case_id}.json"
-            temporary.write_text(json.dumps({"run": run, "events": events, "labels": labels}, ensure_ascii=False, indent=2))
+            quality = collection_quality(run, recorded_events, directory, labels)
+            temporary.write_text(json.dumps({"run": run, "events": events, "labels": labels, "collection_quality": quality},
+                                            ensure_ascii=False, indent=2))
             temporary.replace(path)
             fault_type = body.fault_type if body.fault_type != "未分类" else category["label"]
             db.execute("INSERT INTO cases VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",

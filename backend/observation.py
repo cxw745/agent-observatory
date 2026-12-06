@@ -6,7 +6,7 @@ from urllib.parse import quote, urlsplit, urlunsplit
 from zoneinfo import ZoneInfo
 
 from opik import Opik
-from opik.rest_api.types import ErrorInfo
+from opik.rest_api.types import ErrorInfo, TracePublic
 from opik.url_helpers import get_dataset_url_by_id, get_experiment_url_by_id, get_project_url_by_id, get_project_url_by_trace_id
 
 from backend.config import settings
@@ -50,7 +50,8 @@ def trace_summary(trace) -> dict:
     return {"id": trace.id, "name": trace.name, "start_time": trace.start_time, "duration_ms": trace.duration,
             "tokens": (trace.usage or {}).get("total_tokens"), "span_count": trace.span_count,
             "llm_span_count": trace.llm_span_count, "error": trace.error_info is not None,
-            "run_id": metadata.get("source_run_id"), "mode": metadata.get("mode"), "outcome": output.get("outcome")}
+            "run_id": metadata.get("source_run_id"), "mode": metadata.get("mode"), "outcome": output.get("outcome"),
+            "latest_update": trace.last_updated_at}
 
 
 def dashboard_data() -> dict:
@@ -79,24 +80,34 @@ def dashboard_data() -> dict:
                 "traces": [trace_summary(trace) for trace in traces.content]}
 
 
-def read_spans(client: Opik, trace) -> dict:
-    spans = client.rest_client.spans.get_spans_by_project(project_id=trace.project_id, trace_id=trace.id, size=50)
-    fields = {"id", "parent_span_id", "name", "type", "model", "duration", "usage", "input", "output", "metadata", "error_info", "start_time"}
+TRACE_PAGE_SIZE = 50
+
+
+def trace_detail(client: Opik, trace: TracePublic, page: int) -> dict:
+    spans = client.rest_client.spans.get_spans_by_project(
+        project_id=trace.project_id, trace_id=trace.id, page=page, size=TRACE_PAGE_SIZE, truncate=False,
+    )
     ordered = sorted(spans.content, key=lambda span: span.start_time)
-    return {"total": spans.total, "spans": [span.model_dump(mode="json", include=fields) for span in ordered]}
+    return {
+        "raw_trace": trace.model_dump(mode="json", exclude_none=True),
+        "page": page,
+        "page_size": TRACE_PAGE_SIZE,
+        "total": spans.total,
+        "spans": [span.model_dump(mode="json") for span in ordered],
+    }
 
 
-def dashboard_trace(trace_id: str) -> dict:
+def dashboard_trace(trace_id: str, page: int) -> dict:
     with read_client() as client:
         project = configured_project(client)
         trace = client.get_trace_content(trace_id)
         if trace.project_id != project.id:
             raise KeyError("该追踪不在当前 Opik 项目中")
         trace_url = get_project_url_by_trace_id(trace_id, settings.opik_public_url.rstrip("/") + "/api/")
-        return {"trace": trace_summary(trace), "trace_url": trace_url, **read_spans(client, trace)}
+        return {"trace": trace_summary(trace), "trace_url": trace_url, **trace_detail(client, trace, page)}
 
 
-def read_observation(store: Store, run_id: str) -> dict:
+def read_observation(store: Store, run_id: str, page: int) -> dict:
     store.get("runs", run_id)
     job = next((item for item in store.jobs(run_id) if item["stage"] == "observe" and item["state"] == "succeeded"), None)
     if job is None:
@@ -104,7 +115,9 @@ def read_observation(store: Store, run_id: str) -> dict:
     links = job["output"]
     with read_client() as client:
         trace = client.get_trace_content(links["trace_id"])
-        return {"available": True, "name": trace.name, "links": links, **read_spans(client, trace)}
+        if trace.metadata.get("source_run_id") != run_id:
+            raise ValueError("Opik 追踪对应的执行编号与当前记录不一致")
+        return {"available": True, "name": trace.name, "links": links, **trace_detail(client, trace, page)}
 
 
 class ObservationPublisher:
@@ -164,6 +177,8 @@ class ObservationPublisher:
         events = self.store.events(run_id)
         jobs = [job for job in self.store.jobs(run_id) if job["stage"] != "observe"]
         case = self.publish_case(run["case_id"]) if run["case_id"] else None
+        collection_case_id = self.store.latest_collection_case(run_id) if run["mode"] == "live" else None
+        collection_case = self.publish_case(collection_case_id) if collection_case_id else None
         trace_id = self.link("run", run_id)["remote_id"]
         source_counts = dict(Counter(event.source for event in events))
         recorded_times = [run["created_at"], run["updated_at"]]
@@ -207,9 +222,16 @@ class ObservationPublisher:
         remote = self.client.get_trace_content(trace_id)
         if remote.metadata["source_run_id"] != run_id:
             raise ValueError("Opik读回的执行编号与原始记录不一致")
+        spans = self.client.rest_client.spans.get_spans_by_project(project_id=remote.project_id, trace_id=trace_id, size=1)
+        expected_spans = len(job_spans) + tool_count + model_count
+        if spans.total != expected_spans:
+            raise ValueError(f"Opik 读回 {spans.total} 条调用，本次同步预期 {expected_spans} 条")
         workspace = self.client.rest_client.check.get_workspace_name().workspace_name
         base_url = settings.opik_public_url
         dataset_url = get_dataset_url_by_id(base_url, workspace, remote.project_id, case["dataset_id"]) if case else None
+        collection_dataset_url = (
+            get_dataset_url_by_id(base_url, workspace, remote.project_id, collection_case["dataset_id"]) if collection_case else None
+        )
         experiment_url = None
         if experiment_ids:
             comparison = urlsplit(get_experiment_url_by_id(case["dataset_id"], experiment_ids[0], base_url, workspace))
@@ -220,6 +242,7 @@ class ObservationPublisher:
             "project_url": get_project_url_by_id(settings.opik_public_url, remote.project_id, workspace),
             "trace_url": get_project_url_by_trace_id(trace_id, settings.opik_public_url.rstrip("/") + "/api/"),
             "dataset_url": dataset_url,
+            "collection_dataset_url": collection_dataset_url,
             "experiment_url": experiment_url,
             "evidence_url": evidence_url,
             "source_counts": source_counts,
@@ -228,6 +251,7 @@ class ObservationPublisher:
             "model_spans": model_count,
             "experiments": len(experiment_ids),
             "case": case,
+            "collection_case": collection_case,
             "verified_at": now(),
         }
         self.update_link("run", run_id, result)

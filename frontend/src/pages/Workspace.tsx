@@ -207,6 +207,7 @@ export function Workspace({ runs, datasets, registry, modelConfigured, selected,
   }
 
   const observation = run?.jobs.find((job: RecordData) => job.stage === "observe" && job.state === "succeeded");
+  const latestObservation = run?.jobs.find((job: RecordData) => job.stage === "observe");
   const execution = run?.jobs.find((job: RecordData) => job.stage === "execute");
 
   return (
@@ -284,8 +285,16 @@ export function Workspace({ runs, datasets, registry, modelConfigured, selected,
               <details><summary>任务结果与采集记录</summary><JsonView value={run.summary} /></details>
             )}
           </Panel>
-          <ObservationPanel key={run.id} runId={run.id} observation={observation} busy={busy} onSync={publishObservation} />
-          <SystemEvidence evidence={evidence} onInspect={inspectSystemEvents} />
+          <ObservationPanel key={run.id} runId={run.id} observation={observation} latest={latestObservation} busy={busy}
+            onSync={publishObservation} onLocal={() => {
+              setSource("");
+              setCallId("");
+              setOffset(0);
+              jumpTo("run-events");
+            }} />
+          <SystemEvidence evidence={evidence} onInspect={inspectSystemEvents}
+            qualityRunId={(run.mode === "live" && ["completed", "failed", "interrupted"].includes(run.state))
+              || run.config.source === "agent-observatory/live" ? run.id : undefined} />
           <Panel title="进程内存" subtitle="Linux AgentSight 采样。RSS 峰值按进程统计，单位为 MiB。">
             {resources?.available ? (
               <details className="resource-table" open>

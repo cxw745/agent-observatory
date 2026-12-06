@@ -10,9 +10,8 @@ export type ObservedSpan = {
   start_time: string;
   duration: number | null;
   usage: { total_tokens?: number } | null;
-  input: unknown;
-  output: unknown;
   error_info: { message: string } | null;
+  [field: string]: unknown;
 };
 
 export function durationText(milliseconds: number | null) {
@@ -38,7 +37,7 @@ export function ObservationTimeline({ spans, total, label = "Opik 内嵌调用�
     <section className="observation-spans" aria-label={label}>
       <header className="observation-timeline-head">
         <h3>调用时间线</h3>
-        <span>{spans.length} / {total} 条 · 已显示 {errors} 条报错</span>
+        <span>本页 {spans.length} 条 · 共 {total} 条 · 本页 {errors} 条报错</span>
       </header>
       <p className="muted">横条表示相对开始时间与耗时。点开一项查看输入、输出和报错。</p>
       {spans.map(span => {
@@ -57,9 +56,8 @@ export function ObservationTimeline({ spans, total, label = "Opik 内嵌调用�
               style={{ marginLeft: `${100 * elapsed / length}%`, width: `${100 * (span.duration ?? 0) / length}%` }} /></span>
           </summary>
           <div className="span-detail">
-            <p className="muted">距首条记录 {durationText(elapsed)}{span.model ? ` · ${span.model}` : ""}</p>
-            <JsonView value={{ input: span.input, output: span.output, usage: span.usage, error: span.error_info,
-              span_id: span.id, parent_span_id: span.parent_span_id }} />
+            <p className="muted">距本页首条记录 {durationText(elapsed)}{span.model ? ` · ${span.model}` : ""}</p>
+            <JsonView value={span} />
           </div>
         </details>;
       })}

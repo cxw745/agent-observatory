@@ -55,11 +55,15 @@ test("按编号切换执行并通过浏览器返回，证据始终对应当前�
 
 test("工作台内读取真实 Opik 调用，原生链接仍可使用", async ({ page }) => {
   await page.goto("/#page=workspace&run=7ad8cbb8bb2b4f7da2a7d6483bfc0b76");
-  await page.getByRole("button", { name: "在此查看调用轨迹" }).click();
+  await page.getByRole("button", { name: "在此查看原始轨迹" }).click();
+  await page.getByText("查看原始轨迹 JSON", { exact: true }).click();
+  await expect(page.locator(".opik-raw-record .json-view")).toContainText("source_run_id");
   const panel = page.getByRole("region", { name: "Opik 内嵌调用列表" });
   await expect(panel.locator("summary").first()).toBeVisible();
   await panel.locator("summary").first().click();
   await expect(panel.locator(".json-view:visible")).toHaveCount(1);
+  expect(page.context().pages()).toHaveLength(1);
+  await page.locator("#run-opik").getByText("Opik 原生入口", { exact: true }).click();
   await expect(page.getByRole("link", { name: "Opik 调用轨迹" })).toHaveAttribute("href", /127\.0\.0\.1:18766/);
 });
 
@@ -76,6 +80,12 @@ test("从页面选择实验条件并实际采集和归档", async ({ page }) => 
   const archive = page.getByRole("link", { name: "查看自动归档数据" });
   await expect(archive).toBeVisible();
   await expect(page.getByText("0 条系统事件", { exact: true })).toBeVisible();
+  await page.getByText("检查采集质量与基准字段", { exact: true }).click();
+  await expect(page.getByText("工具和系统证据核对通过", { exact: true })).toBeVisible();
+  await expect(page.getByText(/规则在启动前阻止 [1-9] 次/)).toBeVisible();
+  await expect(page.getByText("待补风险标签或依据", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "查看本地原始记录" }).click();
+  await expect(page.locator("#run-events").getByLabel("事件来源")).toBeVisible();
   await archive.click();
   await expect(page.getByRole("heading", { name: "项目采集记录", level: 2 })).toBeVisible();
   await expect(page.getByText(title, { exact: true })).toBeVisible();

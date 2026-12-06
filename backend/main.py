@@ -13,9 +13,10 @@ import pandas as pd
 from fastapi import FastAPI, File, Form, Query, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
+from opik.rest_api.core.api_error import ApiError as OpikApiError
 
 from backend.config import ROOT, settings
-from backend.collection import SCENARIOS, TOOLS, archive_collection, enqueue_batch, prepare_run
+from backend.collection import SCENARIOS, TOOLS, archive_collection, collection_quality, enqueue_batch, prepare_run
 from backend.datasets import import_dataset, read_replay_source, replay_case, replay_record
 from backend.execution.resources import resource_samples, summarize_resources
 from backend.jobs import JobWorker
@@ -65,6 +66,14 @@ async def conflicting_record(request: Request, error: sqlite3.IntegrityError):
     return JSONResponse(status_code=409, content={"detail": str(error)})
 
 
+@app.exception_handler(OpikApiError)
+async def opik_read_failed(request: Request, error: OpikApiError):
+    status = error.status_code
+    if status == 404:
+        return JSONResponse(status_code=404, content={"detail": "Opik 中未找到对应的追踪或项目，可重新同步后读取。"})
+    return JSONResponse(status_code=502, content={"detail": f"Opik 读取失败（状态码 {status}）。"})
+
+
 @app.get("/api/health")
 async def health():
     model = deepseek()
@@ -87,8 +96,8 @@ def observation_dashboard():
 
 
 @app.get("/api/observation/traces/{trace_id}")
-def observation_trace(trace_id: UUID):
-    return dashboard_trace(str(trace_id))
+def observation_trace(trace_id: UUID, page: int = Query(1, ge=1)):
+    return dashboard_trace(str(trace_id), page)
 
 
 @app.get("/api/models")
@@ -251,7 +260,7 @@ def capture_directory(run: dict) -> Path | None:
     if run["config"].get("source") == "agent-observatory/live":
         case = store.get("cases", run["case_id"])
         archive = Path(case["raw_path"])
-        if archive.parent.parent == store.directory / "runs" and archive.name == "collected_case.json":
+        if archive.parent.parent == store.directory / "runs":
             return archive.parent
     return None
 
@@ -278,6 +287,21 @@ def raw_system_evidence(run_id: str, call_id: UUID):
     if not path.is_file():
         raise KeyError("该调用的系统原文未归档")
     return FileResponse(path, filename=path.name, media_type="text/plain")
+
+
+@app.get("/api/runs/{run_id}/collection-quality")
+def capture_quality(run_id: str):
+    run = store.get("runs", run_id)
+    directory = capture_directory(run)
+    if directory is None:
+        raise KeyError("只有现场采集记录及其回放可以检查采集质量")
+    source_run = store.get("runs", directory.name)
+    if source_run["state"] not in {"completed", "failed", "interrupted"}:
+        raise ValueError("任务结束后可以检查采集质量")
+    recorded = [event for event in store.events(source_run["id"]) if event.payload.get("purpose") != "analysis"]
+    case_id = run["case_id"] if run["mode"] == "replay" else store.latest_collection_case(run_id)
+    labels = store.get("cases", case_id)["labels"] if case_id else {}
+    return collection_quality(source_run, recorded, directory, labels)
 
 
 @app.post("/api/runs/{run_id}/stages")
@@ -310,16 +334,12 @@ async def publish_observation(run_id: str):
     store.get("runs", run_id)
     if not settings.opik_url:
         raise ValueError("尚未配置Opik服务地址")
-    pending = [job for job in store.jobs(run_id)
-               if job["stage"] == "observe" and job["state"] in {"queued", "running"}]
-    if pending:
-        return pending[0]
-    return store.create_job(run_id, "observe", "opik_publish", {}, [])
+    return store.queue_observation(run_id, manual=True)
 
 
 @app.get("/api/runs/{run_id}/observation")
-def observation_details(run_id: str):
-    return read_observation(store, run_id)
+def observation_details(run_id: str, page: int = Query(1, ge=1)):
+    return read_observation(store, run_id, page)
 
 
 @app.get("/api/jobs/{job_id}")
@@ -340,7 +360,11 @@ def export_run(run_id: str):
 
 @app.post("/api/runs/{run_id}/archive")
 def archive_run(run_id: str, body: ArchiveRequest):
-    return archive_collection(store, store.get("runs", run_id), body)
+    run = store.get("runs", run_id)
+    case = archive_collection(store, run, body)
+    if settings.opik_url and run["config"].get("publish_observation", True):
+        store.queue_observation(run_id, after_archive=True)
+    return case
 
 
 @app.get("/api/runs/{run_id}/comparison")

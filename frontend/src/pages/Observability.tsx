@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import { Activity, ArrowRight, ExternalLink, RefreshCw } from "lucide-react";
 import { api } from "../api";
 import { Badge, Empty, Panel } from "../components";
-import { durationText, ObservationTimeline, type ObservedSpan } from "./ObservationTimeline";
+import { durationText } from "./ObservationTimeline";
+import { TraceReader } from "./TraceReader";
 import "./observability.css";
 
 type Options = { enabled: boolean; url: string; project: string };
@@ -18,6 +19,7 @@ type Trace = {
   run_id: string | null;
   mode: string | null;
   outcome: string | null;
+  latest_update?: string;
 };
 type DailyPoint = { time: string; value: number };
 type Dashboard = {
@@ -30,7 +32,6 @@ type Dashboard = {
   daily: DailyPoint[];
   traces: Trace[];
 };
-type Detail = { trace: Trace; trace_url: string; spans: ObservedSpan[]; total: number };
 
 const dailyLabel = new Intl.DateTimeFormat("zh-CN", { timeZone: "UTC", month: "numeric", day: "numeric" });
 const traceDate = new Intl.DateTimeFormat("zh-CN", {
@@ -112,27 +113,12 @@ export function Observability({ options, selectedRun, onEvidence }: {
   const [search, setSearch] = useState("");
   const [mode, setMode] = useState("");
   const [selectedId, setSelectedId] = useState("");
-  const [detail, setDetail] = useState<Detail | null>(null);
-  const [detailError, setDetailError] = useState("");
-  const [retries, retryDetail] = useState(0);
   const needle = search.trim().toLowerCase();
   const visible = (data?.traces ?? []).filter(trace => (!mode || trace.mode === mode)
     && (!needle || `${trace.name ?? ""} ${trace.id} ${trace.run_id ?? ""}`.toLowerCase().includes(needle)));
   const current = visible.find(trace => trace.id === selectedId) ?? visible.find(trace => trace.run_id === selectedRun) ?? visible[0];
   const traceId = current?.id;
-  const currentDetail = detail?.trace.id === traceId ? detail : null;
-
-  useEffect(() => {
-    if (!traceId) return;
-    const request = new AbortController();
-    setDetailError("");
-    api<Detail>(`/observation/traces/${traceId}`, { signal: request.signal }).then(payload => {
-      if (!request.signal.aborted) setDetail(payload);
-    }).catch(reason => {
-      if (!request.signal.aborted) setDetailError(reason.message);
-    });
-    return () => request.abort();
-  }, [traceId, retries]);
+  const runId = current?.run_id;
 
   return (
     <>
@@ -183,25 +169,18 @@ export function Observability({ options, selectedRun, onEvidence }: {
               </ul> : <Empty>没有符合当前筛选条件的追踪。</Empty>}
             </div>
           </Panel>
-          <Panel id="opik-trace-detail" title={current?.name ?? "追踪详情"} subtitle="查看模型与工具调用，再按需打开原始轨迹。"
-            actions={currentDetail && <div className="button-group">
-              <a className="button compact" href={currentDetail.trace_url} target="_blank" rel="noreferrer">
-                <ExternalLink size={14} />查看原始轨迹
-              </a>
-              {currentDetail.trace.run_id && <button className="button compact" onClick={() => onEvidence(currentDetail.trace.run_id!)}>
-                打开本次执行 <ArrowRight size={14} />
-              </button>}
-            </div>}>
+          <Panel id="opik-trace-detail" title={current?.name ?? "追踪详情"} subtitle="原始轨迹及调用详情可在当前页面查看。"
+            actions={runId && <button className="button compact" onClick={() => onEvidence(runId)}>
+              打开本次执行 <ArrowRight size={14} />
+            </button>}>
             <div className="opik-panel-body">
               {current && <dl className="opik-stats trace-stats" aria-label="当前追踪指标">
                 <div><dt>轨迹跨度</dt><dd>{durationText(current.duration_ms)}</dd></div>
                 <div><dt>模型调用</dt><dd>{formatCount(current.llm_span_count)}</dd></div>
                 <div><dt>Token</dt><dd>{formatCount(current.tokens)}</dd></div>
               </dl>}
-              {detailError ? <div className="error-banner" role="alert"><span>{detailError}</span>
-                <button className="button compact" onClick={() => retryDetail(value => value + 1)}>重试</button>
-              </div> : currentDetail ? <ObservationTimeline spans={currentDetail.spans} total={currentDetail.total} />
-                : <Empty>{current ? "正在读取调用详情…" : "选择一条追踪查看详情。"}</Empty>}
+              {traceId ? <TraceReader key={traceId} path={`/observation/traces/${traceId}`} revision={current?.latest_update} showNativeLink />
+                : <Empty>选择一条追踪查看详情。</Empty>}
             </div>
           </Panel>
         </div>

@@ -5,6 +5,9 @@ export async function api<T = RecordData>(path: string, options?: RequestInit): 
     ...options,
     headers: { ...(options?.body instanceof FormData ? {} : { "Content-Type": "application/json" }), ...options?.headers },
   });
+  if (!response.ok && !response.headers.get("content-type")?.includes("application/json")) {
+    throw new Error(`请求失败（HTTP ${response.status}）`);
+  }
   const payload = await response.json();
   if (!response.ok) throw new Error(typeof payload.detail === "string" ? payload.detail : JSON.stringify(payload.detail));
   return payload as T;

@@ -60,6 +60,9 @@
 .span-track i[data-error="true"] { background: #bf7772; }
 .span-detail { padding: 1px 0 10px; }
 .span-detail .muted { margin: 4px 0; }
+.opik-raw-record { margin-block: 10px; }
+.opik-raw-record > summary { cursor: pointer; color: var(--ink); font-weight: 620; }
+.opik-sync-status { display: flex; flex-wrap: wrap; align-items: center; gap: 7px 12px; }
 
 @media(max-width: 880px) {
   .opik-workspace-columns { grid-template-columns: minmax(0, 1fr); gap: 0; }

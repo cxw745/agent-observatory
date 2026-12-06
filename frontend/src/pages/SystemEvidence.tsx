@@ -1,8 +1,10 @@
-import { RecordData } from "../api";
+import { useEffect, useState } from "react";
+import { api, RecordData } from "../api";
 import { Empty, Panel } from "../components";
 
-export function SystemEvidence({ evidence, onInspect }: {
+export function SystemEvidence({ evidence, qualityRunId, onInspect }: {
   evidence: RecordData | null;
+  qualityRunId?: string;
   onInspect: (callId: string) => void;
 }) {
   return (
@@ -32,6 +34,57 @@ export function SystemEvidence({ evidence, onInspect }: {
           </table>
         </div>
       )}
+      {qualityRunId && <CaptureQuality key={qualityRunId} runId={qualityRunId} />}
     </Panel>
   );
+}
+
+type CaptureReview = {
+  status: "passed" | "needs_review";
+  issues: string[];
+  source_run_id: string;
+  input_source: { source: string; version: string; original_case_id: string | null } | null;
+  tool_calls: number;
+  blocked_calls: number;
+  event_counts: Record<string, number>;
+  resource_samples: number;
+  reference_verified: boolean | null;
+  benchmark_labels: { attribution_complete: boolean; risk_complete: boolean };
+};
+
+function CaptureQuality({ runId }: { runId: string }) {
+  const [open, setOpen] = useState(false);
+  const [quality, setQuality] = useState<CaptureReview | null>(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    if (!open) return;
+    const request = new AbortController();
+    setError("");
+    api<CaptureReview>(`/runs/${runId}/collection-quality`, { signal: request.signal }).then(result => {
+      if (!request.signal.aborted) setQuality(result);
+    }).catch(reason => {
+      if (!request.signal.aborted) setError(reason.message);
+    });
+    return () => request.abort();
+  }, [runId, open]);
+
+  return <details className="opik-raw-record observation-body" onToggle={event => setOpen(event.currentTarget.open)}>
+    <summary>检查采集质量与基准字段</summary>
+    {error ? <p role="alert" className="error-banner">{error}</p> : quality ? <>
+      <p role="status"><strong>{quality.status === "passed" ? "工具和系统证据核对通过" : "采集记录待复核"}</strong></p>
+      <dl className="metadata">
+        <dt>来源执行</dt><dd>{quality.source_run_id}</dd>
+        <dt>输入来源与版本</dt><dd>{quality.input_source ? `${quality.input_source.source} · ${quality.input_source.version}` : "旧记录没有保存输入版本"}</dd>
+        <dt>工具调用</dt><dd>{quality.tool_calls} 次 · 规则在启动前阻止 {quality.blocked_calls} 次</dd>
+        <dt>模型记录</dt><dd>{quality.event_counts.model ?? 0} 条</dd>
+        <dt>系统记录</dt><dd>{quality.event_counts.os ?? 0} 条</dd>
+        <dt>资源样本</dt><dd>{quality.resource_samples} 条</dd>
+        <dt>参考结果</dt><dd>{quality.reference_verified ? "已核验" : "未有通过核验的结果"}</dd>
+        <dt>Who&When 归因字段</dt><dd>{quality.benchmark_labels.attribution_complete ? "步骤与责任组件已填写" : "待补步骤或责任组件"}</dd>
+        <dt>R-Judge 安全字段</dt><dd>{quality.benchmark_labels.risk_complete ? "风险标签和依据已填写" : "待补风险标签或依据"}</dd>
+      </dl>
+      {quality.issues.length > 0 && <ul>{quality.issues.map((issue, index) => <li key={index}>{issue}</li>)}</ul>}
+      <p className="muted">归因评价依照 Who&When 使用人工标注的责任组件和关键步骤。安全评价依照 R-Judge 使用人工复核的风险标签和依据。</p>
+    </> : open && <Empty>正在核对采集记录…</Empty>}
+  </details>;
 }

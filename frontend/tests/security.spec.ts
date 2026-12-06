@@ -34,6 +34,7 @@ test("安全案例分类、真实回放与Opik入口", async ({ page, request, c
   const run = await response.json();
   expect(run.summary.os_collection).toBe("historical_not_collected");
   await page.getByRole("button", { name: "运行所选方法", exact: true }).click();
+  await page.locator("#run-opik").getByText("Opik 原生入口", { exact: true }).click({ timeout: 60000 });
   const link = page.getByRole("link", { name: "打开Opik项目", exact: true });
   await expect(link).toBeVisible({ timeout: 60000 });
   await expect(page.getByRole("link", { name: "Opik 调用轨迹" })).toBeVisible();
@@ -50,6 +51,7 @@ test("安全案例分类、真实回放与Opik入口", async ({ page, request, c
 
 test("在 Opik 原生页面打开已有归因实验", async ({ page, context }) => {
   await page.goto("/#page=workspace&run=7ad8cbb8bb2b4f7da2a7d6483bfc0b76");
+  await page.locator("#run-opik").getByText("Opik 原生入口", { exact: true }).click();
   const entry = page.getByRole("link", { name: "Opik 实验结果" });
   await expect(entry).toBeVisible();
   const opened = context.waitForEvent("page");
