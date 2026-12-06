@@ -1,4 +1,27 @@
-# 开源组件与数据来源
+# 引用、开源组件与实现索引
+
+## 架构参考
+
+| 来源 | 对应用途 |
+| --- | --- |
+| [女娲 AgentOS 白皮书](https://sch.nuwax.com/reports/agentos-whitepaper.pdf) | 核对会话、调用记录与异常定位的职责 |
+| [Blade Agentic OS 白皮书](https://www.bladeai.com.cn/products/whitepapers/blade-agentic-os/) | 核对任务状态、工具调用与重试记录 |
+| [阿里云 AI Agent Handbook](https://github.com/aliyun/ai-agent-handbook) | 核对运行环境观测、失败案例与回归评价 |
+
+白皮书提供设计对照。已实现的位置、预留能力和验收条件见[架构说明](architecture.md)和[资料核查](../架构资料核查.md)。
+
+## 各方法使用的依据与代码
+
+| 工作台方法 | 论文或工具文档 | 本项目实现 |
+| --- | --- | --- |
+| `normalize_filter` | [Pydantic](https://docs.pydantic.dev/latest/) | [事件整理与筛选](../backend/stages/processing.py) |
+| `identity_graph` | [NetworkX](https://networkx.org/documentation/stable/) | [任务、调用与进程关联](../backend/stages/processing.py) |
+| `system_rules` | [strace](https://strace.io/) | [系统与工具错误规则](../backend/stages/processing.py) |
+| `rjudge_two_pass` | [R-Judge 预印本](https://arxiv.org/abs/2401.10019) | [风险解释与标签判断](../backend/stages/models.py) |
+| `fts5_bm25` | [SQLite FTS5 与 BM25](https://www.sqlite.org/fts5.html#the_bm25_function) | [证据检索](../backend/stages/processing.py) |
+| `who_all`、`who_stepwise`、`who_binary` | [Who&When 预印本](https://arxiv.org/abs/2505.00212) | [ag2tracer 输入与输出适配](../backend/integrations/attribution_runner.py) |
+| `agentrx` | [AgentRx 预印本](https://arxiv.org/abs/2602.02475) | [约束与违规诊断适配](../backend/integrations/attribution_runner.py) |
+| `manual_review`、`retry_task`、`restore_file_access` | 项目处置流程 | [人工复核、重试和实验权限恢复](../backend/stages/response.py) |
 
 ## 实际使用
 
@@ -28,7 +51,7 @@ UCI Iris来源为UCI官方数据集53，DOI为`10.24432/C56C76`，使用CC BY 4.
 
 ## 参考资料与直接复用的区别
 
-TraceElephant用于参考执行环境与故障记录设计。专用工作台和关联图由本项目实现，通用观测与实验页面使用 Opik 前端。
+TraceElephant 用于参考执行环境与故障记录设计。专用工作台和关联图由本项目实现。站内观测读取 Opik 项目及追踪接口，原生页面提供详细查看。
 
 白皮书用于核查任务身份、状态、审计与恢复等职责。`ANOLISA/src/agentsight`与`eunomia-bpf/agentsight`分别登记来源，当前实际启动的采集程序来自后者。
 
@@ -56,3 +79,7 @@ Langfuse、Phoenix、OpenTelemetry与Prometheus用于观测架构调研，当前
 - AutoGen：`microsoft/autogen`
 
 公开演示包含 Who&When 公开任务的步骤与归因结果、R-Judge 权限案例的角色顺序与风险结果，以及 UCI Iris 现场执行中的报告、内存和系统调用节选。既有本地配对数据、模型请求和工作汇报保存在本地。
+
+## 定期核查
+
+每周核查 Agent 观测、跨层证据采集、风险审计和故障定位的公开资料。登记论文、代码或数据地址、公开版本、许可证和适用环节。案例导入时标明来源、数据类别及是否含有 Linux 证据。方法接入后登记实际调用的代码、适配位置与验收记录。

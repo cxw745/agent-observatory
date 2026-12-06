@@ -1,6 +1,7 @@
 import { Activity, ArrowRight, CheckCheck, Database, FileSearch, Layers, Play, Server, Workflow } from "lucide-react";
 import { RecordData } from "../api";
 import { Badge, Empty, Panel } from "../components";
+import { ObservationPreview } from "./Observability";
 
 type Props = {
   overview: RecordData | null;
@@ -40,6 +41,7 @@ export function Overview({ overview, runs, registry, health, navigate, onRun }: 
           </article>
         ))}
       </section>
+      <ObservationPreview enabled={Boolean(health?.observation?.enabled)} onOpen={() => navigate("observe")} />
       <div className="overview-columns">
         <Panel id="recent-runs" title="最近执行" actions={<button className="text-button icon-text" onClick={() => navigate("workspace")}>
           查看全部 <ArrowRight size={15} />

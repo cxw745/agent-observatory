@@ -6,15 +6,17 @@ import { Workspace } from "./pages/Workspace";
 import { Compare } from "./pages/Compare";
 import { Overview } from "./pages/Overview";
 import { Methods } from "./pages/Methods";
+import { Observability } from "./pages/Observability";
 import { AuditArchitecture, type ArchitectureTarget } from "./demo/AuditArchitecture";
 
 const navigation = [
-  { id: "overview", label: "运行总览", shortLabel: "总览", icon: LayoutDashboard, group: "工作空间" },
-  { id: "datasets", label: "数据集管理", shortLabel: "数据", icon: Database, group: "工作空间" },
-  { id: "workspace", label: "执行与处理", shortLabel: "执行", icon: Workflow, group: "工作空间" },
-  { id: "architecture", label: "审计架构", shortLabel: "架构", icon: Network, group: "工作空间" },
-  { id: "compare", label: "算法结果比较", shortLabel: "比较", icon: GitCompareArrows, group: "评估与方法" },
-  { id: "methods", label: "方法与来源", shortLabel: "方法", icon: Boxes, group: "评估与方法" },
+  { id: "overview", label: "运行总览", shortLabel: "总览", icon: LayoutDashboard },
+  { id: "observe", label: "观测看板", shortLabel: "观测", icon: Activity },
+  { id: "datasets", label: "数据集管理", shortLabel: "数据", icon: Database },
+  { id: "workspace", label: "执行与处理", shortLabel: "执行", icon: Workflow },
+  { id: "architecture", label: "审计架构", shortLabel: "架构", icon: Network },
+  { id: "compare", label: "算法结果比较", shortLabel: "比较", icon: GitCompareArrows },
+  { id: "methods", label: "方法与来源", shortLabel: "方法", icon: Boxes },
 ];
 
 function readRoute() {
@@ -137,48 +139,33 @@ export default function App() {
         event.preventDefault();
         document.getElementById("main-content")?.focus();
       }}>跳到页面内容</a>
-      <aside className="sidebar">
-        <a className="brand" href="#page=overview" onClick={event => {
-          event.preventDefault();
-          navigate("overview");
-        }}>
-          <span className="brand-mark"><Activity size={25} /></span>
-          <span>Agent Observatory<small>安全审计工作台</small></span>
-        </a>
-        <nav aria-label="主导航">
-          {["工作空间", "评估与方法"].map(group => (
-            <div className="nav-group" key={group}>
-              <div className="nav-caption">{group}</div>
-              {navigation.filter(item => item.group === group).map(item => (
-                <button key={item.id} aria-label={item.label} aria-current={page === item.id ? "page" : undefined}
-                  className={page === item.id ? "active" : ""} onClick={() => navigate(item.id)}>
-                  <item.icon size={19} />
-                  <span className="nav-label">{item.label}</span>
-                  <span className="nav-short">{item.shortLabel}</span>
-                </button>
-              ))}
-            </div>
-          ))}
-          {health?.observation?.enabled && (
-            <a className="native-observation-link" href={health.observation.url} target="_blank" rel="noreferrer" aria-label="Opik 原生观测">
-              <ExternalLink size={19} /><span className="nav-label">Opik 原生观测</span><span className="nav-short">Opik</span>
-            </a>
-          )}
-        </nav>
-      </aside>
-      <div className="app-main">
-        <header className="topbar">
-          <div className="breadcrumb">
-            <strong>{navigation.find(item => item.id === page)?.label}</strong>
-          </div>
+      <header className="topbar">
+        <div className="topbar-row">
+          <a className="brand" href="#page=overview" onClick={event => {
+            event.preventDefault();
+            navigate("overview");
+          }}>
+            <span className="brand-mark"><Activity size={23} /></span>
+            <span>Agent Observatory<small>安全审计工作台</small></span>
+          </a>
           <div className="topbar-right">
             <span className="connection-status" data-state={connectionError ? "error" : health ? "ready" : "loading"}>
               {connectionError ? "连接异常" : health?.host ?? "连接中"}
             </span>
             {lastUpdated && <time className="update-time" dateTime={lastUpdated.toISOString()}>更新于 {lastUpdated.toLocaleTimeString("zh-CN")}</time>}
             <button className="icon-button" onClick={reload} aria-label="刷新数据" title="刷新数据"><RefreshCw size={17} /></button>
+            {health?.observation?.enabled && <a className="native-observation-link" href={health.observation.url}
+              target="_blank" rel="noreferrer" aria-label="Opik 原生观测" title="Opik 原生观测"><ExternalLink size={15} /><span>Opik</span></a>}
           </div>
-        </header>
+        </div>
+        <nav className="topbar-nav" aria-label="主导航">
+          {navigation.map(item => <button key={item.id} aria-label={item.label} aria-current={page === item.id ? "page" : undefined}
+            className={page === item.id ? "active" : ""} onClick={() => navigate(item.id)}>
+            <item.icon size={17} /><span className="nav-label">{item.label}</span><span className="nav-short">{item.shortLabel}</span>
+          </button>)}
+        </nav>
+      </header>
+      <div className="app-main">
         <main id="main-content" tabIndex={-1}>
           {connectionError && <div className="error-banner" role="alert"><strong>无法读取工作台数据</strong><span>{connectionError}</span></div>}
           {error && (
@@ -190,6 +177,8 @@ export default function App() {
           {page === "overview" && (
             <Overview overview={overview} runs={runs} registry={registry} health={health} navigate={navigate} onRun={openRun} />
           )}
+          {page === "observe" && <Observability options={health?.observation} selectedRun={selected}
+            onEvidence={id => navigate("workspace", id, "run-opik")} />}
           {page === "datasets" && (
             <Datasets key={datasetId} initialDataset={datasetId} datasets={datasets} registry={registry}
               modelConfigured={Boolean(health?.model_configured)}

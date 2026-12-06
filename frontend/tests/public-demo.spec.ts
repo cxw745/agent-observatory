@@ -57,9 +57,13 @@ test("窄屏可筛选架构范围并核查 OWASP 风险", async ({ page, request
   await page.setViewportSize({ width: 320, height: 740 });
   await page.goto("./");
   await expect(page.getByRole("heading", { name: "我们做了什么" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "新算法与对照评估", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "展开架构图" })).toHaveAttribute("aria-expanded", "false");
   await expect(page.getByRole("navigation", { name: "风险分类", exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: "展开架构图" }).click();
+  const references = page.locator('[aria-label="架构参考来源"]');
+  await expect(references.getByRole("link", { name: "Blade Agentic OS 白皮书" })).toBeVisible();
+  await expect(references.getByRole("link", { name: "女娲 AgentOS 白皮书" })).toBeVisible();
   const diagram = page.getByRole("region", { name: "审计架构图" });
   await expect(diagram.locator("svg .connector")).toHaveCount(18);
   const linux = diagram.getByRole("button", { name: "Linux 原始证据", exact: true });

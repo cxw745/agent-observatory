@@ -4,6 +4,7 @@ import { AttributionCase, CaseExplorer, DemoCaseId, DemoEvidence, captureNames, 
 import { AuditArchitecture } from "./demo/AuditArchitecture";
 import { AuditRisks } from "./demo/AuditRisks";
 import { ProductBenefits, ProductCapabilities } from "./demo/ProductSections";
+import { integrationGuideUrl } from "./references";
 import "./demo/demo.css";
 
 type ReferenceSection = "architecture" | "categories";
@@ -87,6 +88,7 @@ export default function SnapshotApp() {
         <nav aria-label="展示页导航">
           <a href="#capabilities">工作台能力</a><a href="#architecture" onClick={() => setReference("architecture")}>审计架构</a>
           <a href="#categories" onClick={() => setReference("categories")}>风险分类</a><a href="#cases">案例演示</a>
+          <a href="#evaluation">算法评估</a>
         </nav>
       </header>
       <main className="demo-main">
@@ -129,6 +131,14 @@ export default function SnapshotApp() {
           {error && <p className="error-banner" role="alert">{error}</p>}
           {!data && !error && <p role="status">正在读取公开记录…</p>}
           {data && <CaseExplorer evidence={data.evidence} attribution={data.attribution} selected={activeCase} onSelect={selectCase} />}
+        </section>
+        <section className="demo-section evaluation-preview" id="evaluation" aria-labelledby="evaluation-title">
+          <h2 id="evaluation-title">新算法与对照评估</h2>
+          <p>预留展示位。新算法完成接入与实验后，在这里发布真实对照结果。</p>
+          <dl><div><dt>输入</dt><dd>同一批执行及人工标注</dd></div>
+            <div><dt>对照</dt><dd>固定证据范围、参数与基线</dd></div>
+            <div><dt>结果</dt><dd>关键步骤、组件命中、耗时和用量</dd></div></dl>
+          <a href={integrationGuideUrl} target="_blank" rel="noreferrer">查看算法接入说明</a>
         </section>
         <ProductBenefits />
       </main>

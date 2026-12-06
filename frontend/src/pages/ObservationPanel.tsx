@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { ChevronDown, ExternalLink, RefreshCw } from "lucide-react";
 import { api, RecordData } from "../api";
-import { Empty, JsonView, Panel } from "../components";
+import { Empty, Panel } from "../components";
+import { ObservationTimeline } from "./ObservationTimeline";
 
 type Props = {
   runId: string;
@@ -52,20 +53,7 @@ export function ObservationPanel({ runId, observation, busy, onSync }: Props) {
         ) : <Empty>本次执行还没有 Opik 记录。</Empty>}
         {expanded && (error ? <div className="error-banner panel-feedback" role="alert">
           <span>{error}</span><button className="button compact" onClick={() => setRevision(value => value + 1)}>重新读取</button>
-        </div> : detail ? (
-          <section className="observation-spans" aria-label="Opik 内嵌调用列表">
-            <p className="muted">{detail.name} · 显示 {detail.spans.length} / {detail.total} 项跨度记录</p>
-            {detail.spans.map((span: RecordData) => <details className="observation-span" key={span.id}>
-              <summary><strong>{span.name}</strong><span>{span.type}{span.model ? ` · ${span.model}` : ""}</span>
-                <span>{span.duration == null ? "" : `${span.duration.toFixed(0)} ms`}</span>
-                {span.usage?.total_tokens !== undefined && <span>{span.usage.total_tokens} tokens</span>}
-                {span.error_info && <span className="error-label">失败</span>}
-              </summary>
-              <JsonView value={{ input: span.input, output: span.output, usage: span.usage, error: span.error_info,
-                span_id: span.id, parent_span_id: span.parent_span_id }} />
-            </details>)}
-          </section>
-        ) : <Empty>正在读取 Opik 调用…</Empty>)}
+        </div> : detail ? <ObservationTimeline spans={detail.spans} total={detail.total} /> : <Empty>正在读取 Opik 调用…</Empty>)}
       </div>
     </Panel>
   );

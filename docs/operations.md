@@ -70,7 +70,8 @@ uv run python checks/validate_live.py --scenario permission_denied --restore --o
 | 执行与采集 | 统计报告核验、工具编号、strace 原文和 RSS 样本；已归档记录可回放 | `checks.verify_collection` |
 | 批量运行 | 单条结果、归档与错误状态；参数无效时不建立批次 | `checks.verify_batch_api`、`checks.verify_collection` |
 | 算法与对照 | 各环节可执行；可在同一执行上查看输入范围、返回结果和标签评价 | [算法接入](algorithms.md)与「算法结果比较」 |
-| 观测与展示 | Opik 可读回调用、实验与数据集；公开案例与 SVG 可浏览 | `checks.verify_opik`、Playwright |
+| 站内观测 | 读取真实 Opik 指标与调用，支持按名称或编号筛选，具备原始项目和追踪入口 | `checks.verify_opik`、`frontend/tests/dashboard.spec.ts` |
+| 公开演示 | 可切换归档案例、浏览 SVG 和架构来源，查看新算法展示位 | `frontend/tests/public-demo.spec.ts` |
 
 服务器运行 `.venv-platform/bin/python -m pytest --basetemp=.work/pytest` 可核对后端。工作台浏览器检查需要已导入的公开数据、真实现场任务和已同步的 Opik 样本。在本机 `frontend` 目录执行：
 
@@ -100,6 +101,8 @@ ssh -N -L 127.0.0.1:18765:127.0.0.1:8765 -L 127.0.0.1:18766:127.0.0.1:8766 cxw-7
 完整平台有上传文件、启动进程与修改实验资源的能力，目前通过SSH访问。将完整操作页面开放到公网还需要独立的HTTPS服务、登录和访问控制。
 
 ## Opik服务
+
+工作台顶部的「观测看板」直接读取 Opik 的项目指标、近七日追踪量和最近 30 条追踪。选择记录可在同页查看最多 50 条调用及输入、输出、报错。项目和追踪分别保留原生入口。日计数按北京时间，P90 为 Opik 记录的追踪跨度，追踪级报错和调用内报错分别显示。
 
 服务器通过`cxw-agent-observation.service`管理独立Compose项目，页面绑定`127.0.0.1:8766`。本地通过SSH访问`http://127.0.0.1:18766`。平台访问地址为`http://127.0.0.1:18765`。这两个本地地址均转发到cxw-745。
 

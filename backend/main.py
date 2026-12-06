@@ -22,7 +22,7 @@ from backend.jobs import JobWorker
 from backend.model_catalog import (
     PROVIDERS, create_custom_model, deepseek, delete_custom_model, discard_finished_credentials, model_for_run, select_model,
 )
-from backend.observation import read_observation
+from backend.observation import dashboard_data, dashboard_trace, read_observation
 from backend.schemas import ArchiveRequest, BatchRequest, CaseUpdate, CollectionBatchRequest, DatasetImport, Event, RunCreate, StageRequest
 from backend.stages.registry import STAGES, algorithms
 from backend.store import Store, encode, now
@@ -79,6 +79,16 @@ async def health():
 @app.get("/api/overview")
 async def overview():
     return store.overview()
+
+
+@app.get("/api/observation/dashboard")
+def observation_dashboard():
+    return dashboard_data()
+
+
+@app.get("/api/observation/traces/{trace_id}")
+def observation_trace(trace_id: UUID):
+    return dashboard_trace(str(trace_id))
 
 
 @app.get("/api/models")

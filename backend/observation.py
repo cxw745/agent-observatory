@@ -1,7 +1,9 @@
 import json
 from collections import Counter, defaultdict, deque
-from datetime import datetime
+from contextlib import contextmanager
+from datetime import datetime, timedelta, timezone
 from urllib.parse import quote, urlsplit, urlunsplit
+from zoneinfo import ZoneInfo
 
 from opik import Opik
 from opik.rest_api.types import ErrorInfo
@@ -25,22 +27,84 @@ def publish_run(store: Store, run_id: str) -> dict:
         publisher.client.end(timeout=60)
 
 
+@contextmanager
+def read_client():
+    client = create_client()
+    try:
+        yield client
+    finally:
+        client.end(timeout=10)
+
+
+def configured_project(client: Opik):
+    projects = client.rest_client.projects.find_projects(name=settings.opik_project)
+    project = next((entry for entry in projects.content if entry.name == settings.opik_project), None)
+    if project is None:
+        raise KeyError("Opik 中没有此项目")
+    return project
+
+
+def trace_summary(trace) -> dict:
+    metadata = trace.metadata if isinstance(trace.metadata, dict) else {}
+    output = trace.output if isinstance(trace.output, dict) else {}
+    return {"id": trace.id, "name": trace.name, "start_time": trace.start_time, "duration_ms": trace.duration,
+            "tokens": (trace.usage or {}).get("total_tokens"), "span_count": trace.span_count,
+            "llm_span_count": trace.llm_span_count, "error": trace.error_info is not None,
+            "run_id": metadata.get("source_run_id"), "mode": metadata.get("mode"), "outcome": output.get("outcome")}
+
+
+def dashboard_data() -> dict:
+    with read_client() as client:
+        project = configured_project(client)
+        traces = client.rest_client.traces.get_traces_by_project(project_id=project.id, size=30, truncate=True)
+        stats = client.rest_client.traces.get_trace_stats(project_id=project.id)
+        values = {item["name"]: item["value"] for item in stats.model_dump(mode="json")["stats"]}
+        zone = ZoneInfo("Asia/Shanghai")
+        end = datetime.now(zone)
+        start = end.replace(hour=0, minute=0, second=0, microsecond=0) - timedelta(days=6)
+        series = client.rest_client.projects.get_project_metrics(project.id, metric_type="TRACE_COUNT", interval="HOURLY",
+                                                                 interval_start=start.astimezone(timezone.utc),
+                                                                 interval_end=end.astimezone(timezone.utc))
+        daily = Counter()
+        for result in series.results:
+            for point in result.data:
+                day = point.time.astimezone(zone).date()
+                daily[day] += point.value
+        duration = values.get("duration")
+        return {"project_name": project.name, "project_url": get_project_url_by_id(settings.opik_public_url, project.id, "default"),
+                "trace_count": traces.total, "total_tokens": values.get("usage_sum.total_tokens"),
+                "duration_p90_ms": duration.get("p90") if isinstance(duration, dict) else None,
+                "root_error_count": values.get("error_count"),
+                "daily": [{"time": day.isoformat(), "value": value} for day, value in sorted(daily.items())],
+                "traces": [trace_summary(trace) for trace in traces.content]}
+
+
+def read_spans(client: Opik, trace) -> dict:
+    spans = client.rest_client.spans.get_spans_by_project(project_id=trace.project_id, trace_id=trace.id, size=50)
+    fields = {"id", "parent_span_id", "name", "type", "model", "duration", "usage", "input", "output", "metadata", "error_info", "start_time"}
+    ordered = sorted(spans.content, key=lambda span: span.start_time)
+    return {"total": spans.total, "spans": [span.model_dump(mode="json", include=fields) for span in ordered]}
+
+
+def dashboard_trace(trace_id: str) -> dict:
+    with read_client() as client:
+        project = configured_project(client)
+        trace = client.get_trace_content(trace_id)
+        if trace.project_id != project.id:
+            raise KeyError("该追踪不在当前 Opik 项目中")
+        trace_url = get_project_url_by_trace_id(trace_id, settings.opik_public_url.rstrip("/") + "/api/")
+        return {"trace": trace_summary(trace), "trace_url": trace_url, **read_spans(client, trace)}
+
+
 def read_observation(store: Store, run_id: str) -> dict:
     store.get("runs", run_id)
     job = next((item for item in store.jobs(run_id) if item["stage"] == "observe" and item["state"] == "succeeded"), None)
     if job is None:
         return {"available": False, "spans": [], "total": 0}
     links = job["output"]
-    client = create_client()
-    try:
+    with read_client() as client:
         trace = client.get_trace_content(links["trace_id"])
-        spans = client.rest_client.spans.get_spans_by_project(project_id=trace.project_id, trace_id=links["trace_id"], size=50)
-        fields = {"id", "parent_span_id", "name", "type", "model", "duration", "usage", "input", "output", "metadata", "error_info", "start_time"}
-        ordered = sorted(spans.content, key=lambda span: span.start_time)
-        return {"available": True, "total": spans.total, "name": trace.name, "links": links,
-                "spans": [span.model_dump(mode="json", include=fields) for span in ordered]}
-    finally:
-        client.end(timeout=10)
+        return {"available": True, "name": trace.name, "links": links, **read_spans(client, trace)}
 
 
 class ObservationPublisher:

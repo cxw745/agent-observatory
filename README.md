@@ -6,7 +6,7 @@
 
 ## 从这里开始
 
-- 看产品架构、风险分类和四类真实案例。[打开公开演示](https://cxw745.github.io/agent-observatory/)
+- 看产品架构、白皮书、风险分类和四类真实案例。[打开公开演示](https://cxw745.github.io/agent-observatory/) · [算法评估展示位](https://cxw745.github.io/agent-observatory/#evaluation)
 - 在 cxw-745 创建现场任务、查看原文和运行算法。通过 SSH 转发访问。[打开工作台](http://127.0.0.1:18765/) · [打开 Opik](http://127.0.0.1:18766/) · [部署与访问说明](docs/operations.md)
 - 接入自己的检测、归因或证据处理算法。[算法接入步骤](docs/algorithms.md)
 
@@ -19,8 +19,8 @@
 | 数据集管理 | 导入JSON或CSV、查看原文、修改分类与标签、批量运行 |
 | 执行与处理 | 固定步骤、Agent 或批量采集。查看应用轨迹、系统事件、资源样本和原文，归档并回放 |
 | 算法结果比较 | 在同一执行上比较所选方法和证据范围，查看标签命中、耗时及模型用量 |
-| Opik 观测 | 在工作台查看调用摘要，进入 Opik 原生页面查看详细轨迹和实验 |
-| 方法与来源 | 查看每项方法的来源、版本和参数 |
+| Opik 观测 | 在站内查看真实项目指标、近七日追踪量、模型与工具调用时间线。按需打开 Opik 原始项目或轨迹 |
+| 方法与来源 | 查看方法版本、论文、工具文档和对应代码 |
 
 六个环节分别为：数据整理与筛选、跨层关联、风险与异常检测、证据检索、故障归因与定位、响应处置。当前登记12项方法，包括Who&When、AgentRx、R-Judge，以及筛选、关联、BM25检索和处置方法。
 
@@ -75,12 +75,12 @@ uv run python -m uvicorn backend.main:app --host 127.0.0.1 --port 8765
 | [算法接入](docs/algorithms.md) | 六个环节怎样接入和替换算法 |
 | [论文基准与导入](docs/trajectory-benchmarks.md) | Who&When Pro、TrajErrBench、AgentRx、HINTBench、ATBench 等来源及实际导入范围 |
 | [数据管理](docs/data.md) | 数据格式、来源、标签和采集记录 |
-| [开源组件](docs/sources.md) | 来源、固定版本、使用方式和许可证 |
+| [引用、开源组件与实现索引](docs/sources.md) | 白皮书、预印本、工具文档、固定版本及代码位置 |
 | [架构资料核查](架构资料核查.md) | 白皮书与公开架构资料 |
 
 ## Opik接入
 
-Opik 与任务服务分别运行。平台使用官方 Python SDK 同步调用、数据集与实验结果。单次任务处理后可自动同步，批量采集归档后可以按条同步。工作台支持内嵌查看调用摘要，详细记录在 Opik 原生页面查看。
+Opik 与任务服务分别运行。平台使用官方 Python SDK 同步调用、数据集与实验结果。单次任务处理后可自动同步，批量采集归档后可以按条同步。在工作台顶部打开「观测看板」，选择一条追踪，即可查看调用时间线、输入、输出和报错。通过「查看原始轨迹」打开 Opik 原生页面。
 
 ```bash
 bash scripts/prepare_opik_source.sh
@@ -102,6 +102,8 @@ bash scripts/manage_opik.sh up --detach --no-build --pull never
 | `backend/execution/` | Agent运行、工具执行与系统采集 |
 | [`backend/stages/`](backend/stages/) | 各环节的方法及登记接口 |
 | [`backend/integrations/`](backend/integrations/) | 上游算法的输入输出转换 |
+| [`backend/observation.py`](backend/observation.py) | Opik 同步、项目指标与追踪明细读取 |
+| [`frontend/src/references.ts`](frontend/src/references.ts) | 架构参考、论文与方法代码链接 |
 | `frontend/src/` | 完整平台与公开演示页面 |
 | `vendor/AgentRx/` | 随项目保留的MIT许可源码及本地模型适配 |
 | `scripts/`、`checks/`、`tests/` | 安装、数据准备、真实检查和测试 |

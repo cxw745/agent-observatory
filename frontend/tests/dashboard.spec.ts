@@ -1,6 +1,35 @@
 import { expect, test } from "@playwright/test";
 import path from "node:path";
 
+test("顶部导航进入站内观测，使用实际 Opik 数据和原始轨迹链接", async ({ page, request }) => {
+  const response = await request.get("/api/observation/dashboard");
+  expect(response.ok()).toBeTruthy();
+  const dashboard = await response.json();
+  expect(dashboard.trace_count).toBeGreaterThan(0);
+  expect(dashboard.duration_p90_ms).toBeGreaterThan(0);
+  const trace = dashboard.traces[0];
+
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Opik 项目观测", exact: true })).toBeVisible();
+  const navigation = page.getByRole("navigation", { name: "主导航" });
+  await expect(page.locator(".topbar").getByRole("navigation", { name: "主导航" })).toBeVisible();
+  await navigation.getByRole("button", { name: "观测看板", exact: true }).click();
+  await expect(page).toHaveURL(/#page=observe/);
+  await expect(page.getByRole("heading", { name: "Opik 观测", exact: true })).toBeVisible();
+  await expect(page.getByRole("list", { name: "每日追踪数量" }).getByRole("listitem")).toHaveCount(dashboard.daily.length);
+  await page.getByLabel("查找追踪").fill(trace.id);
+  await expect(page.getByRole("list", { name: "最近追踪列表" }).getByRole("listitem")).toHaveCount(1);
+  const timeline = page.getByRole("region", { name: "Opik 内嵌调用列表" });
+  await expect(timeline.locator("summary").first()).toBeVisible();
+  await timeline.locator("summary").first().click();
+  await expect(timeline.locator(".json-view:visible")).toHaveCount(1);
+  await expect(page.getByRole("link", { name: "查看原始轨迹", exact: true })).toHaveAttribute("href", new RegExp(trace.id));
+  expect(page.context().pages()).toHaveLength(1);
+  await page.setViewportSize({ width: 320, height: 740 });
+  await expect(navigation).toBeInViewport();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy();
+});
+
 test("比较页从实际执行读取风险与归因评价，并保留当前环节", async ({ page }) => {
   const riskRun = "b9245b26143b449299e7c9feef4354b3";
   const diagnosisRun = "7ad8cbb8bb2b4f7da2a7d6483bfc0b76";
@@ -78,6 +107,8 @@ test("公开数据、案例回放、六环节与来源页面使用真实后端",
   await page.getByRole("button", { name: "方法与来源", exact: true }).click();
   await expect(page.getByRole("heading", { name: "方法与开源来源" })).toBeVisible();
   await expect(page.locator(".method-card")).toHaveCount(12);
+  await expect(page.getByRole("link", { name: "Who&When 预印本", exact: true }).first()).toHaveAttribute("href", "https://arxiv.org/abs/2505.00212");
+  await expect(page.getByRole("link", { name: "AgentRx 预印本", exact: true })).toBeVisible();
 });
 
 test("真实CSV文件可以从页面导入", async ({ page }) => {

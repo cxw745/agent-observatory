@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowRight, Download } from "lucide-react";
 import type { DemoCaseId } from "./CaseExplorer";
+import { architectureReferences, sourceIndexUrl } from "../references";
 import "./audit-architecture.css";
 
 type Status = "implemented" | "source" | "planned";
@@ -183,6 +184,11 @@ export function AuditArchitecture({ onCase, onNavigate, expanded = true, heading
           {onCase && caseId && <button className="button compact" onClick={() => onCase(caseId)}>查看对应证据 <ArrowRight size={15} /></button>}
           {onNavigate && destination && <button className="button primary compact" onClick={() => onNavigate(destination)}>前往对应模块 <ArrowRight size={15} /></button>}
         </section>
+        <aside className="diagram-references" aria-label="架构参考来源">
+          <strong>架构参考</strong>
+          {architectureReferences.map(reference => <a key={reference.label} href={reference.url} target="_blank" rel="noreferrer">{reference.label}</a>)}
+          <a href={sourceIndexUrl} target="_blank" rel="noreferrer">引用与实现索引</a>
+        </aside>
       </div>
     </section>
   );
