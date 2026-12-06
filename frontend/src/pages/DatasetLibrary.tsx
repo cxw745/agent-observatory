@@ -2,6 +2,7 @@ import { useId, useState } from "react";
 import { ChevronDown, Database, Layers3, Search } from "lucide-react";
 import { RecordData } from "../api";
 import { Empty, Panel } from "../components";
+import "./dataset-library.css";
 
 type SortOrder = "name-asc" | "name-desc" | "date-desc" | "date-asc";
 type DatasetGroup = { name: string; entries: RecordData[] };
@@ -43,20 +44,29 @@ function compareEntries(first: { name: string; timestamp: number }, second: { na
   return (sort === "date-asc" ? chronological : -chronological) || alphabetic;
 }
 
-function DatasetCard({ item, selected, onSelect }: { item: RecordData; selected: boolean; onSelect: (id: string) => void }) {
+function DatasetCard({ item, selected, nested = false, onSelect }: {
+  item: RecordData;
+  selected: boolean;
+  nested?: boolean;
+  onSelect: (id: string) => void;
+}) {
   const timestamp = new Date(item.created_at);
   const kind = item.metadata.record_kind;
-  return <button type="button" className={`dataset-card ${selected ? "selected" : ""}`}
+  return <button type="button" className="dataset-card" data-nested={nested}
     aria-pressed={selected} onClick={() => onSelect(item.id)}>
     <span className="dataset-icon"><Database size={18} aria-hidden="true" /></span>
-    {kind && <span className="dataset-kind">{kind === "benchmark_catalog" ? "评价任务目录" : "可回放轨迹"}</span>}
-    <h3>{item.name}</h3>
-    <p title={item.source}>{item.metadata.description ?? item.source}</p>
-    <footer>
-      <strong>{item.case_count.toLocaleString()} <small>条案例</small></strong>
-      <time dateTime={item.created_at}>入库 {dateLabel.format(timestamp)}</time>
-    </footer>
-    <span className="dataset-version" title={item.version}>{item.version}</span>
+    <span className="dataset-card-main">
+      <strong className="dataset-card-name">{item.name}</strong>
+      <span className="dataset-card-source" title={item.source}>{item.metadata.description ?? item.source}</span>
+    </span>
+    <span className="dataset-card-meta">
+      <span className="dataset-entry-type">
+        {kind && <span className="dataset-kind" data-kind={kind}>{kind === "benchmark_catalog" ? "评价任务目录" : "可回放轨迹"}</span>}
+        <span className="dataset-version" title={item.version}>{item.version}</span>
+      </span>
+      <time dateTime={item.created_at} title="入库时间">{dateLabel.format(timestamp)}</time>
+    </span>
+    <span className="dataset-count"><strong>{item.case_count.toLocaleString()}</strong><small>条<span className="dataset-count-label">案例</span></small></span>
   </button>;
 }
 
@@ -77,13 +87,15 @@ function DatasetFamily({ name, items, count, timestamp, selected, open, onToggle
     <button type="button" className="dataset-family-toggle" aria-labelledby={label} aria-expanded={open}
       aria-controls={contents} onClick={onToggle}>
       <span className="dataset-icon"><Layers3 size={18} aria-hidden="true" /></span>
-      <span className="dataset-family-heading"><strong id={label}>{name}</strong>
-        <small>{items.length === count ? `${count} 个子集或版本` : `显示 ${items.length} / ${count} 组`}</small>
-        <time dateTime={new Date(timestamp).toISOString()}>最近入库 {dateLabel.format(timestamp)}</time></span>
-      <ChevronDown size={17} aria-hidden="true" />
+      <strong className="dataset-family-heading" id={label}>{name}</strong>
+      <span className="dataset-family-meta">
+        <small>{items.length === count ? `${count} 个子集或版本` : `匹配 ${items.length} / ${count} 组`}</small>
+        <time dateTime={new Date(timestamp).toISOString()} title="最近入库时间">{dateLabel.format(timestamp)}</time>
+      </span>
+      <span className="dataset-chevron"><ChevronDown size={16} aria-hidden="true" /></span>
     </button>
     <div id={contents} className="dataset-family-entries" hidden={!open}>
-      {open && items.map(item => <DatasetCard key={item.id} item={item} selected={item.id === selected} onSelect={onSelect} />)}
+      {open && items.map(item => <DatasetCard key={item.id} item={item} selected={item.id === selected} nested onSelect={onSelect} />)}
     </div>
   </section>;
 }
@@ -105,6 +117,10 @@ export function DatasetLibrary({ datasets, dataset, domain, search, onSelect, on
     onClear();
   }}>全部数据</button>}>
     <div className="filters library-filters">
+      <label className="search-input">查找数据集
+        <span className="input-icon"><Search size={16} aria-hidden="true" /><input type="search" value={search}
+          onChange={event => { setExpanded({}); onSearch(event.target.value); }} placeholder="名称、来源或版本" /></span>
+      </label>
       <label>审计方向
         <select value={domain} onChange={event => onDomain(event.target.value)}>
           <option value="security">安全审计</option>
@@ -121,10 +137,6 @@ export function DatasetLibrary({ datasets, dataset, domain, search, onSelect, on
           <option value="date-desc">入库时间 · 最新优先</option>
           <option value="date-asc">入库时间 · 最早优先</option>
         </select>
-      </label>
-      <label className="search-input">查找数据集
-        <span className="input-icon"><Search size={16} aria-hidden="true" /><input type="search" value={search}
-          onChange={event => { setExpanded({}); onSearch(event.target.value); }} placeholder="名称、来源或版本" /></span>
       </label>
     </div>
     <div className="dataset-grid" role="region" aria-label="数据集系列">

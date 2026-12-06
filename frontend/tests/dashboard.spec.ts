@@ -149,6 +149,7 @@ test("数据目录支持名称筛选与键盘关闭弹窗", async ({ page }) => 
 });
 
 test("同一系列收起全部子集，可按名称及入库时间排序并直达子集", async ({ page, request }) => {
+  await page.setViewportSize({ width: 1280, height: 860 });
   const response = await request.get("/api/datasets");
   expect(response.ok()).toBeTruthy();
   const datasets = await response.json();
@@ -164,11 +165,12 @@ test("同一系列收起全部子集，可按名称及入库时间排序并直�
   await expect(group).toHaveAttribute("aria-expanded", "true");
   const cards = page.locator(".dataset-family-entries .dataset-card");
   await expect(cards).toHaveCount(members.length);
+  expect(await cards.evaluateAll(nodes => nodes[0].getBoundingClientRect().top === nodes[1].getBoundingClientRect().top)).toBeTruthy();
 
   const sort = page.getByLabel("目录排序");
-  const names = await cards.locator("h3").allTextContents();
+  const names = await cards.locator(".dataset-card-name").allTextContents();
   await sort.selectOption("name-desc");
-  expect(await cards.locator("h3").allTextContents()).toEqual(names.toReversed());
+  expect(await cards.locator(".dataset-card-name").allTextContents()).toEqual(names.toReversed());
   for (const [order, direction] of [["date-desc", -1], ["date-asc", 1]] as const) {
     await sort.selectOption(order);
     const times = await cards.locator("time").evaluateAll(nodes => nodes.map(node => Date.parse((node as HTMLTimeElement).dateTime)));
@@ -190,6 +192,9 @@ test("同一系列收起全部子集，可按名称及入库时间排序并直�
   await page.goto(`/#page=datasets&dataset=${injection.id}`);
   await expect(group).toHaveAttribute("aria-expanded", "true");
   await expect(page.getByRole("button", { name: /R-Judge · 提示注入/ })).toHaveAttribute("aria-pressed", "true");
+  await page.setViewportSize({ width: 320, height: 740 });
+  expect(await cards.evaluateAll(nodes => nodes[0].getBoundingClientRect().left === nodes[1].getBoundingClientRect().left)).toBeTruthy();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy();
 });
 
 test("数据集链接可直接打开 Who&When Pro 并显示发布量与入库量", async ({ page, request }) => {
