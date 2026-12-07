@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ArrowRight, Download } from "lucide-react";
 import type { DemoCaseId } from "./CaseExplorer";
 import { architectureReferences, sourceIndexUrl } from "../references";
@@ -73,11 +73,9 @@ const modules: ArchitectureModule[] = [
 const statusLabels: Record<Status, string> = { implemented: "Demo 已实现", source: "复用证据源", planned: "设计预留" };
 const originLabels: Record<Origin, string> = { open: "开源复用", project: "平台自研", combined: "开源 + 平台适配" };
 
-export function AuditArchitecture({ onCase, onNavigate, expanded = true, headingAction }: {
+export function AuditArchitecture({ onCase, onNavigate }: {
   onCase?: (id: DemoCaseId) => void;
   onNavigate?: (target: ArchitectureTarget) => void;
-  expanded?: boolean;
-  headingAction?: ReactNode;
 }) {
   const [selected, setSelected] = useState(modules[0]);
   const [implementedOnly, setImplementedOnly] = useState(false);
@@ -138,14 +136,12 @@ export function AuditArchitecture({ onCase, onNavigate, expanded = true, heading
   const destination = selected.target;
 
   return (
-    <section className={`demo-section${headingAction ? " demo-reference" : ""}`} id="architecture"
-      data-tone="structure" data-expanded={expanded} aria-labelledby="architecture-title">
+    <section className="demo-section" id="architecture" aria-labelledby="architecture-title">
       <header className="demo-section-heading">
         <div><h2 id="architecture-title">全链路审计架构</h2>
           <p>沿六个环节看证据怎样流转，以及每个模块负责什么。</p></div>
-        {headingAction}
       </header>
-      <div className="demo-instrument diagram-console" id="architecture-reference" hidden={!expanded}>
+      <div className="demo-instrument diagram-console">
         <div className="diagram-controls">
           <nav className="demo-switcher" aria-label="架构范围">
             <button className="button compact" aria-pressed={!implementedOnly} onClick={() => changeScope(false)}>完整设计</button>

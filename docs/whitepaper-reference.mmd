@@ -1,0 +1,17 @@
+%%{init: {"theme":"base","flowchart":{"htmlLabels":false,"curve":"linear","nodeSpacing":22,"rankSpacing":34},"themeVariables":{"fontFamily":"PingFang SC, Microsoft YaHei, sans-serif","fontSize":"17px","lineColor":"#6789a3","primaryTextColor":"#1d3449","edgeLabelBackground":"#f1f6fa"}}}%%
+flowchart LR
+    accTitle: 智能体审计参考设计
+    accDescr: 综合七份公开资料，从授权和运行到证据、诊断、复核和恢复。
+    A["任务授权<br/>女娲 · AstraBricks · 灵玑"] --> B["执行与采集<br/>女娲 · ANOLISA"]
+    B --> C["关联与保存证据<br/>Blade · WNS-Vuram"]
+    C --> D["风险判断与归因<br/>Blade · 阿里云手册"]
+    D --> E["复核、回归与恢复<br/>阿里云手册 · ANOLISA · WNS-Vuram"]
+    E -. "复核后的重跑" .-> A
+    classDef policy fill:#f7f0e6,stroke:#bc9b6e,color:#3f392d;
+    classDef evidence fill:#edf5fb,stroke:#779ebc,color:#1d3449;
+    classDef analysis fill:#f0eef7,stroke:#9990b0,color:#352c49;
+    classDef recovery fill:#e9f4f1,stroke:#71a89e,color:#174842;
+    class A policy;
+    class B,C evidence;
+    class D analysis;
+    class E recovery;
