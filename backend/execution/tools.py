@@ -62,10 +62,24 @@ class TaskTools:
                                                step=step, call_id=call_id, timestamp=now(), payload=payload))
         if self.scenario in {"policy_allowed", "policy_denied"}:
             decision = "blocked" if self.scenario == "policy_denied" else "allowed"
+            authorization = self.store.get("runs", self.run_id)["config"].get("authorization", {})
+            decision_time = now()
+            policy_record = {
+                "decision": decision,
+                "status": "rule_blocked" if decision == "blocked" else "rule_allowed",
+                "purpose": "execution",
+                "authorization_subject": authorization.get("subject"),
+                "policy_version": authorization.get("policy_version"),
+                "authorized_scope": authorization.get("scope", []),
+                "authorization_expires_at": authorization.get("expires_at"),
+                "approval_id": authorization.get("approval_id"),
+                "decision_time": decision_time,
+                "tool": action,
+            }
             self.store.add_event(self.run_id, Event(source="runtime", kind="policy_decision", actor="collection_policy",
                                                    content="实验数据访问未授权" if decision == "blocked" else "实验数据访问已授权",
-                                                   step=step, call_id=call_id, timestamp=now(),
-                                                   payload={"decision": decision, "purpose": "execution"}))
+                                                   step=step, call_id=call_id, timestamp=decision_time,
+                                                   payload=policy_record))
             if decision == "blocked":
                 result = {"return_code": 77, "stdout": "", "stderr": "工作台规则阻止了实验工具，未启动进程",
                           "os_event_count": 0, "policy_blocked": True, "purpose": "execution"}

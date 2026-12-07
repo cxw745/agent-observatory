@@ -369,7 +369,9 @@ def archive_run(run_id: str, body: ArchiveRequest):
 
 @app.get("/api/runs/{run_id}/comparison")
 def comparison(run_id: str):
-    store.get("runs", run_id)
+    run = store.get("runs", run_id)
+    case = store.get("cases", run["case_id"]) if run["case_id"] else None
+    dataset = store.get("datasets", case["dataset_id"]) if case else None
     records = store.events(run_id, kind="model_response")
     with store.connect() as db:
         sources = dict(db.execute("SELECT id, source FROM events WHERE run_id=?", (run_id,)).fetchall())
@@ -378,8 +380,24 @@ def comparison(run_id: str):
         responses = [event.payload["response"] for event in records if event.payload["job_id"] == job["id"]]
         usages = [response["usage"] for response in responses if response.get("usage") is not None]
         input_sources = Counter(sources[event_id] for event_id in job["input_event_ids"])
+        algorithm = algorithms.get(job["algorithm"])
         results.append({**job, "input_sources": dict(input_sources), "model_calls": len(responses), "usage_available_calls": len(usages),
-                        "total_tokens": sum(usage["total_tokens"] for usage in usages) if usages else None})
+                        "total_tokens": sum(usage["total_tokens"] for usage in usages) if usages else None,
+                        "comparison_spec": {
+                            "dataset": dataset["name"] if dataset else run["config"].get("source_name"),
+                            "dataset_version": dataset["version"] if dataset else run["config"].get("input_source", {}).get("version"),
+                            "case_id": case["id"] if case else None,
+                            "model": run["config"].get("model"),
+                            "model_version": run["config"].get("model_id"),
+                            "method": job["algorithm"],
+                            "method_version": algorithm.version if algorithm else None,
+                            "method_source": algorithm.source if algorithm else None,
+                            "evidence_scope": job["params"].get("evidence_scope", "all"),
+                            "event_count": len(job["input_event_ids"]),
+                            "input_sources": dict(input_sources),
+                            "label_revision": case["updated_at"] if case else None,
+                            "compared_at": now(),
+                        }})
     return results
 
 

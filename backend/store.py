@@ -299,9 +299,13 @@ class Store:
                 SELECT actor, json_extract(data, '$.call_id') AS call_id, json_extract(data, '$.step') AS step
                 FROM events WHERE run_id=? AND source='tool' AND kind='tool_call' ORDER BY seq
             """, (run_id,)).fetchall()
+            policies = db.execute("""
+                SELECT data FROM events WHERE run_id=? AND kind='policy_decision' ORDER BY seq
+            """, (run_id,)).fetchall()
         calls = {tool["call_id"]: dict(tool) for tool in tools}
         groups = [{**dict(sample), **calls.get(sample["call_id"], {})} for sample in samples]
-        return {"event_count": sum(group["event_count"] for group in groups), "captures": groups}
+        return {"event_count": sum(group["event_count"] for group in groups), "captures": groups,
+                "policy_decisions": [json.loads(row["data"]) for row in policies]}
 
     def search(self, run_id: str, query: str, limit=20, event_ids: list[str] | None = None):
         if event_ids == []:

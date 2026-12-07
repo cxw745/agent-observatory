@@ -148,6 +148,14 @@ export function Compare({ runs, registry, modelConfigured, selected, setSelected
           >
             {item.error ? <pre className="error-pre">{item.error}</pre> : item.output ? (
               <>
+                {item.comparison_spec && <div className="comparison-spec">
+                  <strong>本次比较条件</strong>
+                  <span>数据：{item.comparison_spec.dataset ?? "未记录"} · 版本：{item.comparison_spec.dataset_version ?? "未记录"}</span>
+                  <span>方法：{item.comparison_spec.method} · 版本：{item.comparison_spec.method_version ?? "未记录"}</span>
+                  <span>来源：{item.comparison_spec.method_source ?? "未记录"}</span>
+                  <span>模型：{item.comparison_spec.model ?? "规则方法"} · 版本：{item.comparison_spec.model_version ?? "未记录"}</span>
+                  <span>输入事件：{item.comparison_spec.event_count} 条 · 比较时间：{item.comparison_spec.compared_at}</span>
+                </div>}
                 {stage === "diagnose" && <div className="comparison-key"><span>关键步骤</span><strong>{item.output.critical_step ?? "未提供"}</strong></div>}
                 <p className="preserve-lines">{item.output.cause ?? item.output.explanation ?? "此方法返回结构化结果。"}</p>
                 <details><summary>完整结果与评价</summary><JsonView value={item.output} /></details>

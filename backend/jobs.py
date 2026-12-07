@@ -11,7 +11,7 @@ from backend.observation import publish_run
 from backend.schemas import ArchiveRequest
 from backend.stages import models, processing, response
 from backend.stages.registry import Context, algorithms
-from backend.store import Store
+from backend.store import Store, now
 
 
 class JobWorker:
@@ -52,6 +52,23 @@ class JobWorker:
                     output["archive_dataset_id"] = archived["dataset_id"]
             else:
                 output = await algorithms[job["algorithm"]].execute(context, job["params"])
+            if job["stage"] not in {"execute", "observe"}:
+                case = self.store.get("cases", run["case_id"]) if run["case_id"] else None
+                dataset = self.store.get("datasets", case["dataset_id"]) if case else None
+                algorithm = algorithms[job["algorithm"]]
+                output["comparison_spec"] = {
+                    "dataset": dataset["name"] if dataset else run["config"].get("source_name"),
+                    "dataset_version": dataset["version"] if dataset else run["config"].get("input_source", {}).get("version"),
+                    "case_id": case["id"] if case else None,
+                    "model": run["config"].get("model"),
+                    "model_version": run["config"].get("model_id"),
+                    "method": algorithm.id,
+                    "method_version": algorithm.version,
+                    "method_source": algorithm.source,
+                    "event_count": len(job["input_event_ids"]),
+                    "input_event_ids": job["input_event_ids"],
+                    "compared_at": now(),
+                }
             (directory / "job_output.json").write_text(json.dumps(output, ensure_ascii=False, indent=2))
             self.store.finish_job(job["id"], output, None, time.monotonic() - started)
         except Exception:

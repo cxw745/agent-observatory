@@ -302,6 +302,8 @@ summary { cursor: pointer; color: #637c9c; padding: 9px 0; }
 .comparison-grid .panel > details { margin: 0 22px 20px; }
 .comparison-key { padding: 0 22px 10px; display: flex; justify-content: space-between; font-size: .875rem; color: #74889f; }
 .comparison-key strong { font-size: 1.5rem; color: #325b99; }
+.comparison-spec { display: grid; gap: 4px; margin: 0 22px 16px; padding: 12px 14px; border: 1px solid #d8e3f0; border-radius: 10px; background: #f7faff; color: #5c7087; font-size: .8rem; }
+.comparison-spec strong { color: #294f7f; font-size: .85rem; }
 .method-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; padding: 0 var(--gutter) 18px; }
 .method-card { border: 1px solid var(--line); border-radius: 10px; padding: 14px; overflow-wrap: anywhere; }
 .method-card h3 { font-size: .95rem; margin: 10px 0 6px; }

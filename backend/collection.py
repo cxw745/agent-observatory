@@ -44,7 +44,14 @@ def prepare_run(store: Store, body: RunCreate) -> dict:
                        "model_id": model.id if model else None, "agent_strategy": body.agent_strategy,
                        "execution_mode": body.execution_mode, "steps": body.steps, "archive_version": body.archive_version,
                        "source_path": str(source_path), "source_name": source_name, "input_source": input_source,
-                       "group_column": body.group_column}}
+                       "group_column": body.group_column,
+                       "authorization": {
+                           "subject": body.authorization_subject,
+                           "policy_version": body.authorization_policy_version,
+                           "scope": body.authorization_scope,
+                           "expires_at": body.authorization_expires_at,
+                           "approval_id": body.approval_id,
+                       }}}
 
 
 def enqueue_batch(store: Store, body: CollectionBatchRequest) -> dict:

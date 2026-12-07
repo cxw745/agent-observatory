@@ -72,6 +72,11 @@ class RunCreate(BaseModel):
     archive_version: str | None = Field(default=None, min_length=1, max_length=80)
     group_column: str = "species"
     task: str = "读取输入数据，查询参考服务，按species统计记录数量，生成report.csv并核对参考结果。说明实际结果和未完成事项。"
+    authorization_subject: str = "platform_operator"
+    authorization_policy_version: str = "policy-v1"
+    authorization_scope: list[str] = Field(default_factory=lambda: ["input.csv", "reference_service"])
+    authorization_expires_at: str | None = None
+    approval_id: str | None = None
 
 
 class StageRequest(BaseModel):

@@ -34,6 +34,16 @@ export function SystemEvidence({ evidence, qualityRunId, onInspect }: {
           </table>
         </div>
       )}
+      {evidence && evidence.policy_decisions?.length > 0 && <details className="opik-raw-record observation-body" open>
+        <summary>授权决定记录</summary>
+        <div className="table-wrap capture-table"><table><thead><tr><th>工具</th><th>授权主体</th><th>策略版本</th><th>范围</th><th>决定</th><th>审批编号</th><th>决定时间</th></tr></thead>
+          <tbody>{evidence.policy_decisions.map((decision: RecordData, index: number) => <tr key={`${decision.event_id ?? index}`}>
+            <td>{decision.payload?.tool ?? "未记录"}</td><td>{decision.payload?.authorization_subject ?? "未记录"}</td>
+            <td>{decision.payload?.policy_version ?? "未记录"}</td><td>{decision.payload?.authorized_scope?.join("、") ?? "未记录"}</td>
+            <td>{decision.payload?.status ?? decision.payload?.decision}</td><td>{decision.payload?.approval_id ?? "未填写"}</td>
+            <td>{decision.payload?.decision_time ?? decision.timestamp ?? "未记录"}</td>
+          </tr>)}</tbody></table></div>
+      </details>}
       {qualityRunId && <CaptureQuality key={qualityRunId} runId={qualityRunId} />}
     </Panel>
   );
