@@ -1,12 +1,16 @@
-import { useState } from "react";
-import { Download, ExternalLink } from "lucide-react";
+import { useRef, useState } from "react";
+import { ArrowDown, Download, ExternalLink } from "lucide-react";
 import { implementationUrl } from "../references";
 import { whitepaperStudies } from "./whitepaper-studies";
 import "./whitepaper-references.css";
 
 export function WhitepaperReferences() {
   const [study, setStudy] = useState(whitepaperStudies[0]);
-  const diagram = `${import.meta.env.BASE_URL}whitepaper-reference.svg`;
+  const studies = useRef<HTMLDivElement>(null);
+  const base = import.meta.env.BASE_URL;
+  const diagram = `${base}whitepaper-reference.svg?v=2`;
+  const compactDiagram = `${base}whitepaper-diagrams/overview-mobile.svg`;
+  const sourceDiagram = `${base}whitepaper-diagrams/${study.id}.svg`;
 
   return <section className="demo-section" id="architecture-references" aria-labelledby="whitepaper-title">
     <header className="demo-section-heading">
@@ -16,19 +20,28 @@ export function WhitepaperReferences() {
     <figure className="demo-instrument whitepaper-figure">
       <div className="whitepaper-figure-heading">
         <h3>智能体审计参考设计图</h3>
-        <a className="button compact" href={diagram} download="智能体审计参考设计.svg">
-          <Download size={15} aria-hidden="true" />下载参考图
-        </a>
+        <div className="whitepaper-figure-actions">
+          <button className="button compact" type="button" onClick={() => {
+            studies.current?.scrollIntoView({ block: "start" });
+            studies.current?.focus({ preventScroll: true });
+          }}><ArrowDown size={15} aria-hidden="true" />查看各份架构</button>
+          <a className="button compact" href={diagram} download="智能体审计参考设计.svg">
+            <Download size={15} aria-hidden="true" />下载参考图
+          </a>
+        </div>
       </div>
-      <div role="region" className="whitepaper-figure-scroll" aria-label="参考设计图" tabIndex={0}>
-        <img src={diagram} alt="任务授权、执行与采集、关联与保存证据、风险判断与归因、复核回归与恢复。复核后可以重跑。" />
+      <div role="region" className="whitepaper-overview-diagram" aria-label="参考设计图">
+        <picture>
+          <source media="(max-width: 1100px)" srcSet={compactDiagram} />
+          <img src={diagram} alt="总架构图。应用、决策、运行时、能力与执行、Linux 基础设施与跨层治理。治理包括可观测性、风险判断、故障定位、复核及持续改进。" />
+        </picture>
       </div>
-      <figcaption>综合七份资料绘制，节点标注了主要出处。系统架构页另列当前实现和设计预留。</figcaption>
+      <figcaption>综合七份资料，结合平台现有采集、回放与判断能力绘制。图中的「架构参考」和「候选接入」标出可扩展的模块。</figcaption>
     </figure>
 
-    <div className="demo-instrument whitepaper-board">
+    <div className="demo-instrument whitepaper-board" ref={studies} tabIndex={-1}>
       <nav className="whitepaper-menu" aria-label="白皮书来源">
-        {whitepaperStudies.map(item => <button key={item.name} type="button" aria-pressed={item === study}
+        {whitepaperStudies.map(item => <button key={item.id} type="button" aria-pressed={item === study}
           aria-controls="whitepaper-detail" onClick={() => setStudy(item)}>{item.name}</button>)}
       </nav>
       <article className="whitepaper-detail" id="whitepaper-detail" aria-labelledby="whitepaper-detail-title">
@@ -36,11 +49,22 @@ export function WhitepaperReferences() {
           <div><h3 id="whitepaper-detail-title">{study.name}</h3><p>{study.scope}</p></div>
           <span className="bench-status">{study.status}</span>
         </div>
-        <dl>
-          <div><dt>参考资料怎么做</dt><dd>{study.design}</dd></div>
-          <div><dt>我们目前怎么做</dt><dd>{study.current}</dd></div>
-          <div><dt>可借鉴的改进</dt><dd>{study.reuse}</dd></div>
-        </dl>
+        <div className="whitepaper-detail-body">
+          <figure className="whitepaper-source-figure">
+            <img src={sourceDiagram} alt={`${study.name} 架构图。${study.scope}。`} />
+            <figcaption>
+              <span>{study.id === "linkee" ? "根据官方公告和组件说明绘制" : "根据该资料的公开内容绘制"}</span>
+              <a href={sourceDiagram} download={`${study.name.replace(" / ", "-")}-参考架构.svg`}>
+                <Download size={14} aria-hidden="true" />下载本图
+              </a>
+            </figcaption>
+          </figure>
+          <dl>
+            <div><dt>参考资料怎么做</dt><dd>{study.design}</dd></div>
+            <div><dt>我们目前怎么做</dt><dd>{study.current}</dd></div>
+            <div><dt>可借鉴的改进</dt><dd>{study.reuse}</dd></div>
+          </dl>
+        </div>
         <div className="whitepaper-links" aria-label="原文与技术资料">
           {study.sources.map(link => <a key={link.href} href={link.href} target="_blank" rel="noreferrer">
             {link.label}<ExternalLink size={13} aria-hidden="true" />

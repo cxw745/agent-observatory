@@ -1,17 +1,64 @@
-%%{init: {"theme":"base","flowchart":{"htmlLabels":false,"curve":"linear","nodeSpacing":22,"rankSpacing":34},"themeVariables":{"fontFamily":"PingFang SC, Microsoft YaHei, sans-serif","fontSize":"17px","lineColor":"#6789a3","primaryTextColor":"#1d3449","edgeLabelBackground":"#f1f6fa"}}}%%
 flowchart LR
     accTitle: 智能体审计参考设计
-    accDescr: 综合七份公开资料，从授权和运行到证据、诊断、复核和恢复。
-    A["任务授权<br/>女娲 · AstraBricks · 灵玑"] --> B["执行与采集<br/>女娲 · ANOLISA"]
-    B --> C["关联与保存证据<br/>Blade · WNS-Vuram"]
-    C --> D["风险判断与归因<br/>Blade · 阿里云手册"]
-    D --> E["复核、回归与恢复<br/>阿里云手册 · ANOLISA · WNS-Vuram"]
-    E -. "复核后的重跑" .-> A
-    classDef policy fill:#f7f0e6,stroke:#bc9b6e,color:#3f392d;
-    classDef evidence fill:#edf5fb,stroke:#779ebc,color:#1d3449;
+    accDescr: 分层展示智能体应用、Harness、Runtime、能力执行和 Linux 基础设施，以及跨层观测、安全、可靠性、运行控制和持续改进。
+
+    subgraph CORE["应用、执行与基础设施"]
+      direction TB
+      U["用户或企业业务系统<br/>任务要求 · 输入数据 · 操作授权"]
+      subgraph A["Agent 应用层"]
+        A1["现场演示：表格分析 Agent<br/>应用场景：办公、编程与运维"]
+      end
+      subgraph H["① 智能体决策层 · Harness"]
+        direction LR
+        H1["任务规划与模型推理<br/>AutoGen · 模型网关"]
+        H2["上下文记忆与多 Agent 协作<br/>架构参考"]
+      end
+      subgraph R["② 运行时层 · Runtime"]
+        direction LR
+        R1["任务队列与执行状态<br/>执行编号 · 调用编号"]
+        R2["工具运行与异常回执<br/>参数 · 结果 · 错误"]
+      end
+      subgraph E["③ 能力与执行层"]
+        direction LR
+        E1["受控 Tools · CSV 输入<br/>工具由平台管理"]
+        E2["MCP / Skills · 完整沙箱<br/>架构参考"]
+      end
+      subgraph B["基础设施与传统操作系统"]
+        B1["Linux · 文件、网络、进程与资源<br/>strace 系统调用 · AgentSight 采样"]
+      end
+      U --> A --> H --> R --> E --> B
+    end
+
+    subgraph G["④ 跨层治理体系 · Governance"]
+      direction TB
+      O["可观测性与证据归档<br/>应用日志、系统调用与资源样本<br/>按执行、调用编号和 PID 关联<br/>SQLite、原文与 Opik Trace"]
+      S["安全保障<br/>策略判定 · 权限拒绝<br/>R-Judge 风险判断"]
+      D["可靠性保障<br/>BM25 证据检索<br/>Who&amp;When、AgentRx 归因"]
+      C["运行控制<br/>人工复核 · 实验权限恢复<br/>按需重跑并保留证据"]
+      I["持续改进<br/>固定标签、样本与证据范围<br/>比较定位、安全与耗时"]
+      X["完整工作区快照 · ws-ckpt<br/>候选接入"]
+      O --> S
+      O --> D
+      S --> C
+      D --> C
+      C --> I
+      C -.-> X
+    end
+    CORE -. "应用与系统证据" .-> G
+    G -. "复核后的重跑" .-> CORE
+
+    classDef attention fill:#f7f0e6,stroke:#bc9b6e,color:#3f392d;
     classDef analysis fill:#f0eef7,stroke:#9990b0,color:#352c49;
-    classDef recovery fill:#e9f4f1,stroke:#71a89e,color:#174842;
-    class A policy;
-    class B,C evidence;
+    classDef review fill:#e9f4f1,stroke:#71a89e,color:#174842;
+    classDef candidate fill:#fcfdff,stroke:#75899d,stroke-dasharray:5 3,color:#40566b;
+    class U,S attention;
     class D analysis;
-    class E recovery;
+    class C,I review;
+    class H2,E2,X candidate;
+    style CORE fill:#f6fafd,stroke:#8facbf;
+    style G fill:#f7f7fb,stroke:#9bacc1;
+    style A fill:#f8fbff,stroke:#93b5ce;
+    style H fill:#f8f7fb,stroke:#a7a0bc;
+    style R fill:#f4faf7,stroke:#91b1a5;
+    style E fill:#fcf8f2,stroke:#c7ae8e;
+    style B fill:#f3f6f8,stroke:#aab8c4;

@@ -1,0 +1,7 @@
+flowchart TB
+    accTitle: 阿里云 Agentic OS 与 ANOLISA 架构摘录
+    A["用户交互层<br/>cosh 与 Agent CLI"]
+    B["运行时安全与观测<br/>AgentSecCore · AgentSight"]
+    C["工作区与技能服务<br/>ws-ckpt 快照 · SkillFS 挂载"]
+    D["Linux 基础系统<br/>eBPF、文件系统和系统事件"]
+    A --> B --> C --> D

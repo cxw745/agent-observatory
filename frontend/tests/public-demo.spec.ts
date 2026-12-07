@@ -140,10 +140,50 @@ test("架构下可直达七份参考资料，设计图和原文入口可用", as
   const graphic = page.getByRole("region", { name: "参考设计图" });
   await expect(graphic.getByRole("img")).toBeVisible();
   await expect.poll(() => graphic.getByRole("img").evaluate(node => (node as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+  await expect.poll(() => graphic.getByRole("img").evaluate(node => (node as HTMLImageElement).currentSrc)).toMatch(/overview-mobile\.svg$/);
   const asset = await request.get((await page.getByRole("link", { name: "下载参考图" }).getAttribute("href"))!);
   expect(asset.ok()).toBeTruthy();
   expect(await asset.text()).toContain("智能体审计参考设计");
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy();
   await page.reload();
   await expect(page.getByRole("heading", { name: "白皮书与参考设计", exact: true })).toBeVisible();
+});
+
+test("总架构按屏幕选图，七份资料各有完整标签的独立架构图", async ({ page, context, baseURL }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto("./#architecture-references");
+  const overview = page.getByRole("region", { name: "参考设计图" }).getByRole("img");
+  await expect.poll(() => overview.evaluate(node => (node as HTMLImageElement).currentSrc)).toMatch(/\/whitepaper-reference\.svg\?v=2$/);
+  await page.getByRole("button", { name: "查看各份架构" }).click();
+  const menu = page.getByRole("navigation", { name: "白皮书来源" });
+  const sourceFigure = page.locator(".whitepaper-source-figure img");
+  const assets = ["whitepaper-reference.svg?v=2", "whitepaper-diagrams/overview-mobile.svg"];
+  for (const [index, source] of ["nuwax", "blade", "handbook", "anolisa", "wns", "astrabricks", "linkee"].entries()) {
+    await menu.getByRole("button").nth(index).click();
+    const path = `whitepaper-diagrams/${source}.svg`;
+    await expect(sourceFigure).toHaveAttribute("src", new RegExp(`${path}$`));
+    await expect(page.getByRole("link", { name: "下载本图" })).toHaveAttribute("href", new RegExp(`${path}$`));
+    assets.push(path);
+  }
+
+  const diagram = await context.newPage({ viewport: { width: 1280, height: 900 } });
+  for (const path of assets) {
+    await diagram.goto(new URL(path, baseURL).href);
+    const result = await diagram.evaluate(async () => {
+      await document.fonts.ready;
+      const nodes = Array.from(document.querySelectorAll("g.node"));
+      const clipped = nodes.flatMap(node => {
+        const frame = node.querySelector("rect")!.getBoundingClientRect();
+        const text = node.querySelector("text")!;
+        const label = text.getBoundingClientRect();
+        const fits = label.left >= frame.left - 1 && label.right <= frame.right + 1
+          && label.top >= frame.top - 1 && label.bottom <= frame.bottom + 1;
+        return fits ? [] : [text.textContent];
+      });
+      return { count: nodes.length, clipped };
+    });
+    expect(result.count, path).toBeGreaterThanOrEqual(4);
+    expect(result.clipped, path).toEqual([]);
+  }
+  await diagram.close();
 });

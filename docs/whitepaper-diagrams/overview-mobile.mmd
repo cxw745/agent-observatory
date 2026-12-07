@@ -1,0 +1,18 @@
+flowchart TB
+    accTitle: 智能体审计参考设计
+    accDescr: 总架构图的窄屏排版，逐层列出应用、决策、运行时、能力执行、Linux 和跨层治理。
+    U["用户与业务系统<br/>任务要求、输入数据和授权"]
+    A["Agent 应用层<br/>现场演示：表格分析 Agent<br/>应用场景：办公、编程与运维"]
+    H["① 智能体决策层 · Harness<br/>AutoGen、任务规划与模型网关<br/>记忆、多 Agent 协作 · 参考"]
+    R["② 运行时层 · Runtime<br/>任务队列、执行与调用编号<br/>工具参数、结果和异常"]
+    E["③ 能力与执行层<br/>受控 Tools 与现场 CSV<br/>MCP、Skills、完整沙箱 · 参考"]
+    B["Linux 基础设施<br/>文件、网络、进程和资源<br/>strace 与 AgentSight"]
+    G1["④ 跨层治理 · 观测与归档<br/>应用日志、调用及资源样本<br/>执行编号、调用编号与 PID<br/>SQLite、原文与 Opik Trace"]
+    G2["跨层治理 · 安全与可靠性<br/>策略判定、权限拒绝、R-Judge<br/>BM25、Who&amp;When、AgentRx"]
+    G3["跨层治理 · 处置与改进<br/>人工复核、权限恢复及重跑<br/>固定证据范围后比较结果<br/>ws-ckpt 快照 · 候选接入"]
+    U --> A --> H --> R --> E --> B
+    B -.-> G1 --> G2 --> G3
+    classDef analysis fill:#f0eef7,stroke:#9990b0,color:#352c49;
+    classDef review fill:#e9f4f1,stroke:#71a89e,color:#174842;
+    class H,G2 analysis;
+    class G3 review;

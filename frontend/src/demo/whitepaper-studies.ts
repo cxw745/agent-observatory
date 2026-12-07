@@ -1,6 +1,7 @@
 type SourceLink = { label: string; href: string };
 
 type WhitepaperStudy = {
+  id: string;
   name: string;
   scope: string;
   status: string;
@@ -18,6 +19,7 @@ const anolisa = "https://github.com/agentic-os-org/ANOLISA";
 
 export const whitepaperStudies: WhitepaperStudy[] = [
   {
+    id: "nuwax",
     name: "女娲 AgentOS",
     scope: "编排、工具运行与平台治理",
     status: "白皮书与组件源码",
@@ -39,6 +41,7 @@ export const whitepaperStudies: WhitepaperStudy[] = [
     ],
   },
   {
+    id: "blade",
     name: "Blade Agentic OS",
     scope: "任务运行、分层评测与受控改进",
     status: "公开技术交流版",
@@ -55,6 +58,7 @@ export const whitepaperStudies: WhitepaperStudy[] = [
     repositories: [],
   },
   {
+    id: "handbook",
     name: "阿里云 AI Agent Handbook",
     scope: "运行治理、跨层诊断与数据回归",
     status: "公开手册与文档仓库",
@@ -74,6 +78,7 @@ export const whitepaperStudies: WhitepaperStudy[] = [
     repositories: [{ label: "手册文档仓库 · Apache-2.0", href: "https://github.com/aliyun/ai-agent-handbook" }],
   },
   {
+    id: "anolisa",
     name: "阿里云 Agentic OS / ANOLISA",
     scope: "Linux 上的 Agent 运行时和系统组件",
     status: "技术文档与组件源码",
@@ -94,6 +99,7 @@ export const whitepaperStudies: WhitepaperStudy[] = [
     ],
   },
   {
+    id: "wns",
     name: "WNS-Vuram AgentOps",
     scope: "独立的 Agent 运维与评估控制层",
     status: "公开产品白皮书",
@@ -104,6 +110,7 @@ export const whitepaperStudies: WhitepaperStudy[] = [
     repositories: [],
   },
   {
+    id: "astrabricks",
     name: "AstraBricks Agent OS",
     scope: "Harness、运行环境与共享治理服务",
     status: "公开在线白皮书",
@@ -114,6 +121,7 @@ export const whitepaperStudies: WhitepaperStudy[] = [
     repositories: [],
   },
   {
+    id: "linkee",
     name: "灵玑智能体操作系统 V1.0",
     scope: "安全运行时、动态授权与成果追溯",
     status: "官方公告与组件说明",

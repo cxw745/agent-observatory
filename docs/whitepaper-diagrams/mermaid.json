@@ -1,0 +1,19 @@
+{
+  "theme": "base",
+  "htmlLabels": false,
+  "flowchart": {
+    "curve": "linear",
+    "nodeSpacing": 25,
+    "rankSpacing": 24,
+    "padding": 14
+  },
+  "themeVariables": {
+    "fontFamily": "PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif",
+    "fontSize": "17px",
+    "primaryColor": "#edf5fb",
+    "primaryBorderColor": "#799bb5",
+    "primaryTextColor": "#1d3449",
+    "lineColor": "#6789a3",
+    "edgeLabelBackground": "#eef4f8"
+  }
+}

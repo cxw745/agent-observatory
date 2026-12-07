@@ -4,7 +4,7 @@
 
 [全链路审计图 · Demo 标注版](../frontend/public/audit-chain.svg)沿用原图的六个环节和五层结构。实线传递证据，虚线连接查询、反馈和预留能力。公开页和工作台使用同一张 SVG。工作台可从节点进入证据、数据集、Opik 或对应算法环节。[产品说明](product-walkthrough.md)
 
-七份白皮书、手册和技术资料的对应关系见[综合参考设计图](../frontend/public/whitepaper-reference.svg)与[逐项核查](../架构资料核查.md)。图中归纳授权、执行与采集、证据、诊断和恢复，各项接入状态以本页的当前范围为准。[展示页的白皮书与参考设计](https://cxw745.github.io/agent-observatory/#architecture-references)
+七份白皮书、手册和技术资料的关系见[分层总架构图](../frontend/public/whitepaper-reference.svg)与[逐项核查](../架构资料核查.md)。总图按 Agent 应用、Harness、Runtime、能力与执行、Linux 基础设施及跨层治理组织。每份资料另有一张对应的图，窄屏总图使用垂直排版。[展示页的白皮书与参考设计](https://cxw745.github.io/agent-observatory/#architecture-references)
 
 图中蓝色标出开源复用，例如 strace 和 AgentSight。绿色标出平台自研，例如受控工具、事件接收和复核流程。淡紫色标出开源加平台适配，例如 AutoGen 与模型网关、SQLite 与归档、Opik 与工作台摘要、Who&When 与结果比较。虚线框单独标明设计预留。
 
