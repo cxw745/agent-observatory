@@ -208,6 +208,12 @@ td small { display: block; font-size: .75rem; margin-top: 3px; }
 td strong { font-weight: 500; font-size: .875rem; }
 .case-title { min-width: 215px; max-width: 430px; }
 .case-title button { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.native-category-filters { align-items: end; flex-wrap: wrap; }
+.native-category-filters label { min-width: 0; flex: 0 1 330px; }
+.native-category-filters select { width: 100%; }
+.native-category-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; }
+.native-category-tags span { padding: 1px 5px; border-radius: 4px; background: var(--evidence-tint);
+  color: var(--ink); font-size: .72rem; overflow-wrap: anywhere; }
 .pagination { display: flex; justify-content: flex-end; align-items: center; gap: 15px; padding: 15px 22px; border-top: 1px solid #edf1f6; font-size: .8rem; color: #78899e; }
 .empty { padding: 38px 24px; text-align: center; color: #788ba4; font-size: .875rem; }
 .empty svg { color: #8ca4c2; }

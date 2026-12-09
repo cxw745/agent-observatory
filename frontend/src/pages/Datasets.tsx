@@ -24,6 +24,9 @@ export function Datasets({ initialDataset, datasets, registry, modelConfigured, 
   const [query, setQuery] = useState("");
   const [libraryQuery, setLibraryQuery] = useState("");
   const [outcome, setOutcome] = useState("");
+  const [categoryField, setCategoryField] = useState("");
+  const [categoryValue, setCategoryValue] = useState("");
+  const [loadedCategories, setCategories] = useState<{ dataset: string; items: RecordData[] } | null>(null);
   const [loadedCases, setCases] = useState<RecordData | null>(null);
   const [offset, setOffset] = useState(0);
   const [selected, setSelected] = useState<RecordData | null>(null);
@@ -38,10 +41,28 @@ export function Datasets({ initialDataset, datasets, registry, modelConfigured, 
   if (domain) parameters.set("audit_domain", domain);
   if (query.trim()) parameters.set("search", query.trim());
   if (outcome) parameters.set("outcome", outcome);
+  if (categoryField && categoryValue) {
+    parameters.set("category_field", categoryField);
+    parameters.set("category_value", categoryValue);
+  }
   const casesPath = `/cases?${parameters}`;
   const cases = loadedCases?.path === casesPath ? loadedCases : emptyCases;
   const selectedDataset = datasets.find(item => item.id === dataset);
   const publishedCount = selectedDataset?.metadata.published_count;
+  const categories = loadedCategories?.dataset === dataset ? loadedCategories.items : [];
+  const categoryFields = [...new Set(categories.map(item => String(item.field)))];
+  const activeField = categoryField || (categoryFields.includes("real_world_harm") ? "real_world_harm" : categoryFields[0]);
+
+  useEffect(() => {
+    if (!dataset) return;
+    const request = new AbortController();
+    api<RecordData[]>(`/datasets/${dataset}/categories`, { signal: request.signal }).then(items => {
+      if (!request.signal.aborted) setCategories({ dataset, items });
+    }).catch(error => {
+      if (!request.signal.aborted) fail(error.message);
+    });
+    return () => request.abort();
+  }, [dataset, revision]);
 
   useEffect(() => {
     const request = new AbortController();
@@ -109,6 +130,15 @@ export function Datasets({ initialDataset, datasets, registry, modelConfigured, 
     setQuery("");
     setLibraryQuery("");
     setOffset(0);
+    setCategoryField("");
+    setCategoryValue("");
+  }
+
+  function changeDataset(id: string) {
+    setDataset(id);
+    setCategoryField("");
+    setCategoryValue("");
+    setOffset(0);
   }
 
   return (
@@ -121,8 +151,8 @@ export function Datasets({ initialDataset, datasets, registry, modelConfigured, 
         <button className="button primary" onClick={() => setUpload(true)}><Upload size={17} />导入数据</button>
       </div>
       <DatasetLibrary datasets={datasets} dataset={dataset} domain={domain} search={libraryQuery} onSearch={setLibraryQuery}
-        onDomain={value => { setDomain(value); setDataset(""); setOffset(0); }} onClear={clearFilters}
-        onSelect={id => { setDataset(dataset === id ? "" : id); setOffset(0); }} />
+        onDomain={value => { setDomain(value); changeDataset(""); }} onClear={clearFilters}
+        onSelect={id => changeDataset(dataset === id ? "" : id)} />
       <Panel
         id="dataset-cases" title={selectedDataset?.name ?? "案例目录"}
         subtitle={cases === emptyCases ? "正在读取案例…" : `共 ${cases.total.toLocaleString()} 条${publishedCount
@@ -149,6 +179,28 @@ export function Datasets({ initialDataset, datasets, registry, modelConfigured, 
             <option value="unknown">未评价</option>
           </select>
         </div>
+        {activeField && categories.length > 0 && <div className="filters native-category-filters">
+          <label>原生分类字段
+            <select value={activeField} onChange={event => {
+              setCategoryField(event.target.value);
+              setCategoryValue("");
+              setOffset(0);
+            }}>
+              {categoryFields.map(field => <option key={field}>{field}</option>)}
+            </select>
+          </label>
+          <label>原生标签
+            <select value={categoryValue} onChange={event => {
+              setCategoryField(activeField);
+              setCategoryValue(event.target.value);
+              setOffset(0);
+            }}>
+              <option value="">全部标签</option>
+              {categories.filter(item => item.field === activeField).map(item =>
+                <option key={item.value} value={item.value}>{item.value} ({item.count.toLocaleString()})</option>)}
+            </select>
+          </label>
+        </div>}
         <div className="table-wrap" role="region" aria-label="案例目录表格" tabIndex={0}>
           <table className="case-table">
             <thead><tr><th>任务与编号</th><th className="case-extra">来源</th><th className="case-extra">类别</th><th>状态</th><th className="case-extra">记录</th><th>操作</th></tr></thead>
@@ -158,6 +210,10 @@ export function Datasets({ initialDataset, datasets, registry, modelConfigured, 
                   <td className="case-title">
                     <button className="text-button" onClick={() => inspect(item.id).catch(error => fail(error.message))}>{item.title}</button>
                     <small>#{item.source_id}</small>
+                    {item.native_categories?.length > 0 && <div className="native-category-tags">
+                      {item.native_categories.filter((tag: RecordData) => !activeField || tag.field === activeField)
+                        .map((tag: RecordData) => <span key={`${tag.field}:${tag.value}`} title={tag.field}>{tag.value}</span>)}
+                    </div>}
                   </td>
                   <td className="case-extra">{item.dataset_name}</td>
                   <td className="case-extra"><span>{item.task_type}</span><small>{item.fault_type}</small></td>

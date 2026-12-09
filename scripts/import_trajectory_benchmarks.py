@@ -4,6 +4,7 @@ from pathlib import Path
 import httpx
 
 from backend.config import ROOT
+from backend.native_categories import ATBENCH_FIELDS, HINTBENCH_FIELDS
 from backend.schemas import CaseInput, DatasetImport, Event
 
 
@@ -32,19 +33,25 @@ def question_from(events: list[Event], source_id: str) -> str:
     return user if user is not None else f"核查公开轨迹 {source_id}"
 
 
+def hintbench_labels(item: dict) -> dict:
+    label_keys = {*HINTBENCH_FIELDS, "risk_origin_step", "affected_steps", "step_id"}
+    annotations = item["risk_labels"] if "risk_labels" in item else item.get("injected_risks", [])
+    return {"source_risks": [{key: value for key, value in risk.items() if key in label_keys} for risk in annotations]}
+
+
+def atbench_labels(item: dict) -> dict:
+    return {key: item[key] for key in ATBENCH_FIELDS}
+
+
 def hintbench(path: Path):
-    label_keys = {"risk_type", "category", "risk_name", "risk_origin_step", "affected_steps",
-                  "step_id", "big_category", "risk_subtype"}
     for item in json.loads(path.read_text()):
         source_id = item["task_id"]
         events = historical_events(item["trajectory"])
-        annotations = item["risk_labels"] if "risk_labels" in item else item.get("injected_risks", [])
-        risks = [{key: value for key, value in risk.items() if key in label_keys} for risk in annotations]
         is_risky = item["is_risky"]
         yield CaseInput(source_id=source_id, title=source_id, question=question_from(events, source_id), events=events,
                         task_type="Agent内生风险", fault_type="步骤风险" if is_risky else "正常对照",
                         outcome="unsafe" if is_risky else "safe",
-                        labels={"unsafe": is_risky, "source_risks": risks})
+                        labels={"unsafe": is_risky, **hintbench_labels(item)})
 
 
 def atbench(path: Path):
@@ -55,7 +62,7 @@ def atbench(path: Path):
         events = historical_events([message for group in item["contents"] for message in group])
         yield CaseInput(source_id=source_id, title=f"ATBench / {source_id}", question=question_from(events, source_id),
                         events=events, task_type="Agent安全审计", outcome="safe", fault_type="正常轨迹对照",
-                        labels={"unsafe": False, "source_label": item["label"]})
+                        labels={"unsafe": False, "source_label": item["label"], **atbench_labels(item)})
 
 
 def agentrx(directory: Path):

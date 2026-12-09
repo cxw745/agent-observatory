@@ -8,7 +8,7 @@ import httpx
 
 from backend.schemas import CaseInput, DatasetImport, Event
 from backend.store import encode
-from scripts.import_trajectory_benchmarks import AGENTRX_VERSION, AT_VERSION, DIRECTORY, HINT_VERSION, hintbench
+from scripts.import_trajectory_benchmarks import AGENTRX_VERSION, AT_VERSION, DIRECTORY, HINT_VERSION, atbench_labels, hintbench
 
 
 PRO_VERSION = "0bd196c8a040841c4ae167ab33cc8151de246f1f"
@@ -94,7 +94,7 @@ def atbench_risk_catalog(path: Path) -> Iterable[CaseInput]:
             yield CaseInput(source_id=source_id, title=f"ATBench / {source_id}",
                             question="ATBench 作者标注的风险案例。目录保留标签与原始编号。", events=[],
                             task_type="Agent 安全审计", outcome="unsafe", fault_type="风险标签目录",
-                            labels={"unsafe": True, "source_label": record["label"]})
+                            labels={"unsafe": True, "source_label": record["label"], **atbench_labels(record)})
 
 
 @dataclass(frozen=True)

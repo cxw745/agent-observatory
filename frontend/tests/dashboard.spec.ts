@@ -197,6 +197,29 @@ test("同一系列收起全部子集，可按名称及入库时间排序并直�
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy();
 });
 
+test("ATBench 与 HINTBench 使用作者原生标签筛选", async ({ page, request }) => {
+  const datasets = await (await request.get("/api/datasets")).json();
+  const atbench = datasets.find((item: { source: string }) => item.source === "AI45Research/ATBench/risk-catalog");
+  const hintbench = datasets.find((item: { source: string }) => item.source === "Jiacheng-31/HINTBench/test");
+  await page.goto(`/#page=datasets&dataset=${atbench.id}`);
+  await expect(page.getByLabel("原生分类字段")).toHaveValue("real_world_harm");
+  const harm = "security_and_system_integrity_harm";
+  await expect(page.getByRole("option", { name: `${harm} (113)`, exact: true })).toHaveCount(1);
+  await page.getByLabel("原生标签").selectOption(harm);
+  await expect(page.getByText(/共 113 条/)).toBeVisible();
+  await expect(page.locator(".native-category-tags span").first()).toHaveText(harm);
+  const taxonomy = await (await request.get(`/api/datasets/${atbench.id}/categories`)).json();
+  const harms = taxonomy.filter((item: { field: string }) => item.field === "real_world_harm");
+  expect(harms.map((item: { count: number }) => item.count)).toEqual([113, 62, 52, 45, 43, 42, 42, 40, 33, 25]);
+  await page.goto(`/#page=datasets&dataset=${hintbench.id}`);
+  await page.getByLabel("原生分类字段").selectOption("risk_subtype");
+  await expect(page.getByLabel("原生标签").locator("option")).toHaveCount(13);
+  const options = await page.getByLabel("原生标签").locator("option").all();
+  const value = await options[1].getAttribute("value");
+  await page.getByLabel("原生标签").selectOption(value!);
+  await expect(page.locator(".native-category-tags span").first()).toHaveText(value!);
+});
+
 test("数据集链接可直接打开 Who&When Pro 并显示发布量与入库量", async ({ page, request }) => {
   const response = await request.get("/api/datasets");
   expect(response.ok()).toBeTruthy();

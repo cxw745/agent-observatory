@@ -7,6 +7,7 @@ from uuid import uuid4
 
 from uuid6 import uuid7
 
+from backend.native_categories import categories_json, native_categories
 from backend.schemas import Event
 
 
@@ -38,6 +39,7 @@ class Store:
     def connect(self):
         connection = sqlite3.connect(self.database, timeout=30)
         connection.row_factory = sqlite3.Row
+        connection.create_function("native_categories", 4, categories_json, deterministic=True)
         connection.execute("PRAGMA foreign_keys=ON")
         try:
             with connection:
@@ -173,7 +175,8 @@ class Store:
             dataset["case_domains"] = domains.split(",") if domains else []
         return datasets
 
-    def list_cases(self, dataset_id=None, outcome=None, fault_type=None, task_type=None, search=None, limit=100, offset=0, audit_domain=None):
+    def list_cases(self, dataset_id=None, outcome=None, fault_type=None, task_type=None, search=None, limit=100, offset=0,
+                   audit_domain=None, category_field=None, category_value=None):
         clauses = []
         values = []
         for key, value in [("dataset_id", dataset_id), ("outcome", outcome), ("fault_type", fault_type), ("task_type", task_type)]:
@@ -186,16 +189,33 @@ class Store:
         if audit_domain:
             clauses.append(f"COALESCE(json_extract(c.labels, '$.audit_domain'), {DATASET_DOMAIN_SQL})=?")
             values.append(audit_domain)
+        if category_field and category_value:
+            clauses.append("""EXISTS (SELECT 1 FROM json_each(native_categories(d.source, c.labels, c.task_type, c.fault_type)) category
+                               WHERE json_extract(category.value, '$.field')=? AND json_extract(category.value, '$.value')=?)""")
+            values.extend([category_field, category_value])
         condition = " WHERE " + " AND ".join(clauses) if clauses else ""
         with self.connect() as db:
             total = db.execute("SELECT COUNT(*) FROM cases c JOIN datasets d ON d.id=c.dataset_id" + condition, values).fetchone()[0]
             rows = db.execute("""
                 SELECT c.id, c.dataset_id, c.source_id, c.title, c.question, c.task_type,
-                    c.outcome, c.fault_type, c.labels, c.updated_at, d.name AS dataset_name,
+                    c.outcome, c.fault_type, c.labels, c.updated_at, d.name AS dataset_name, d.source AS dataset_source,
                     json_array_length(c.events) AS event_count
                 FROM cases c JOIN datasets d ON d.id=c.dataset_id
             """ + condition + " ORDER BY c.dataset_id, c.source_id LIMIT ? OFFSET ?", [*values, limit, offset]).fetchall()
-        return {"total": total, "items": [self.decode(dict(row)) for row in rows]}
+        items = [self.decode(dict(row)) for row in rows]
+        for item in items:
+            item["native_categories"] = native_categories(item.pop("dataset_source"), item["labels"], item["task_type"], item["fault_type"])
+        return {"total": total, "items": items}
+
+    def dataset_categories(self, dataset_id: str) -> list[dict]:
+        with self.connect() as db:
+            rows = db.execute("""SELECT json_extract(category.value, '$.field') AS field,
+                                        json_extract(category.value, '$.value') AS value, COUNT(*) AS count
+                                 FROM cases c JOIN datasets d ON d.id=c.dataset_id,
+                                      json_each(native_categories(d.source, c.labels, c.task_type, c.fault_type)) category
+                                 WHERE c.dataset_id=?
+                                 GROUP BY field, value ORDER BY field, count DESC, value""", (dataset_id,)).fetchall()
+        return [dict(row) for row in rows]
 
     def revise_case(self, case_id: str, changes: dict):
         previous = self.get("cases", case_id)

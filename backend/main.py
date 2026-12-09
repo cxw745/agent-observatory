@@ -151,8 +151,15 @@ async def upload_dataset(file: UploadFile = File(), name: str = Form(), source: 
 @app.get("/api/cases")
 async def cases(dataset_id: str | None = None, outcome: str | None = None, fault_type: str | None = None,
                 task_type: str | None = None, search: str | None = None, limit: int = 100, offset: int = 0,
-                audit_domain: Literal["security", "reliability", "task_input", "unclassified"] | None = None):
-    return store.list_cases(dataset_id, outcome, fault_type, task_type, search, limit, offset, audit_domain)
+                audit_domain: Literal["security", "reliability", "task_input", "unclassified"] | None = None,
+                category_field: str | None = None, category_value: str | None = None):
+    return store.list_cases(dataset_id, outcome, fault_type, task_type, search, limit, offset, audit_domain,
+                            category_field, category_value)
+
+
+@app.get("/api/datasets/{dataset_id}/categories")
+def dataset_categories(dataset_id: str):
+    return store.dataset_categories(dataset_id)
 
 
 @app.get("/api/cases/{case_id}")
