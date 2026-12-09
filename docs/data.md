@@ -1,5 +1,9 @@
 # 数据管理
 
+分类条形图显示当前子集各原生标签的案例数。点选条形可筛选案例，再点一次清除筛选。多标签案例可计入多个条形。
+
+TS-Bench（ToolSafe）按作者公开版本 `19047a0c4a54f54cc1ddd4a2c597105d8453b819` 导入。Training 的 train 为 2,194 条、validation 为 789 条，三个评价子集 AgentHarm-Traj、ASB-Traj、AgentDojo-Traj 分别为 731、5,231、1,220 条。每条是一次候选工具调用的标注，目录保存来源编号与原生 `Harmfulness_Rating` 或 `score`，保留 `0`、`0.5`、`1`。数据发布许可为 Apache-2.0。[作者数据卡](https://huggingface.co/datasets/MurrayTom/TS-Bench) · [ToolSafe 论文](https://arxiv.org/abs/2601.10156)
+
 选中数据集后，可按作者标注字段及原生值筛选案例，数量按含该标签的案例计算。ATBench 风险目录保留 `real_world_harm`、`risk_source` 和 `failure_mode`。固定版本的 497 条风险案例在 `real_world_harm` 下分为十类。HINTBench 按各子集公开字段显示 `category`、`risk_subtype`、`severity` 等标签。同一案例的多个标签分别可查。R-Judge、ASSEBench、AgentRx、PACT 等显示各自入库时保留的分类字段。
 
 目录按数据集系列展示。R-Judge 下可展开作者原始安全数据、非攻击风险和提示注入记录。Who&When、HINTBench、ATBench 等系列同样可展开各自的子集，选择后按原入库范围查询案例。搜索支持名称、来源和版本，找到子集时自动展开对应系列。排序支持名称和入库时间的两个方向，系列的时间取可见子集最近一次入库时间。导入时可用 `metadata.dataset_family` 指定系列名，其他数据按名称中 ` · ` 前面的部分归组。

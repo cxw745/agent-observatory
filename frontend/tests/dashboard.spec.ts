@@ -205,9 +205,14 @@ test("ATBench 与 HINTBench 使用作者原生标签筛选", async ({ page, requ
   await expect(page.getByLabel("原生分类字段")).toHaveValue("real_world_harm");
   const harm = "security_and_system_integrity_harm";
   await expect(page.getByRole("option", { name: `${harm} (113)`, exact: true })).toHaveCount(1);
-  await page.getByLabel("原生标签").selectOption(harm);
+  const bar = page.getByRole("group", { name: "原生标签分布" }).getByRole("button", { name: `${harm} 113` });
+  await bar.click();
+  await expect(bar).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByLabel("原生标签")).toHaveValue(harm);
   await expect(page.getByText(/共 113 条/)).toBeVisible();
   await expect(page.locator(".native-category-tags span").first()).toHaveText(harm);
+  await bar.click();
+  await expect(page.getByLabel("原生标签")).toHaveValue("");
   const taxonomy = await (await request.get(`/api/datasets/${atbench.id}/categories`)).json();
   const harms = taxonomy.filter((item: { field: string }) => item.field === "real_world_harm");
   expect(harms.map((item: { count: number }) => item.count)).toEqual([113, 62, 52, 45, 43, 42, 42, 40, 33, 25]);
@@ -230,6 +235,18 @@ test("数据集链接可直接打开 Who&When Pro 并显示发布量与入库量
   await expect(heading).toBeVisible();
   await expect(page.getByText("共 6,257 条 · 作者报告总量 12,326 条")).toBeVisible();
   await expect(page.getByRole("button", { name: "回放", exact: true }).first()).toBeEnabled();
+});
+
+test("TS-Bench 以原生三档评分展示工具调用目录", async ({ page, request }) => {
+  const datasets = await (await request.get("/api/datasets")).json();
+  const dataset = datasets.find((item: { source: string }) => item.source === "MurrayTom/TS-Bench/ASB-Traj");
+  await page.goto(`/#page=datasets&dataset=${dataset.id}`);
+  await expect(page.getByLabel("原生分类字段")).toHaveValue("score");
+  const chart = page.getByRole("group", { name: "原生标签分布" });
+  await expect(chart.getByRole("button")).toHaveCount(3);
+  await chart.getByRole("button", { name: "0.5 1,466", exact: true }).click();
+  await expect(page.getByText("共 1,466 条", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "回放", exact: true }).first()).toBeDisabled();
 });
 
 test("窄屏页面可以阅读与切换数据集", async ({ page }) => {

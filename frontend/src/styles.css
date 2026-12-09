@@ -211,6 +211,21 @@ td strong { font-weight: 500; font-size: .875rem; }
 .native-category-filters { align-items: end; flex-wrap: wrap; }
 .native-category-filters label { min-width: 0; flex: 0 1 330px; }
 .native-category-filters select { width: 100%; }
+.native-category-chart { margin: 0 var(--gutter) 16px; padding: 10px 13px; border: 1px solid var(--line);
+  border-radius: 9px; background: var(--evidence-tint); }
+.native-category-chart summary { cursor: pointer; font-weight: 650; color: var(--ink); }
+.native-category-chart p { margin: 4px 0 8px; font-size: .8rem; }
+.native-category-bars { display: grid; gap: 4px; max-height: 330px; overflow: auto; padding: 4px; }
+.native-category-bars button { display: grid; grid-template-columns: minmax(0, 1fr) minmax(42px, .65fr) auto;
+  align-items: center; gap: 8px; text-align: left; padding: 5px 8px; border: 1px solid transparent;
+  border-radius: 6px; background: var(--surface); color: var(--ink); }
+.native-category-bars button:hover, .native-category-bars button[aria-pressed="true"] {
+  border-color: var(--action-edge); background: var(--action-tint); }
+.native-bar-label { overflow-wrap: anywhere; font-size: .78rem; }
+.native-bar-track { display: block; height: 7px; background: var(--line); border-radius: 5px; }
+.native-bar-track span { display: block; height: 100%; border-radius: inherit; background: #497b9c; }
+.native-category-bars button[aria-pressed="true"] .native-bar-track span { background: var(--accent); }
+.native-category-bars strong { text-align: right; font-size: .8rem; font-variant-numeric: tabular-nums; }
 .native-category-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; }
 .native-category-tags span { padding: 1px 5px; border-radius: 4px; background: var(--evidence-tint);
   color: var(--ink); font-size: .72rem; overflow-wrap: anywhere; }

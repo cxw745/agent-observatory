@@ -19,6 +19,8 @@ def native_categories(source: str, labels: dict, task_type: str, fault_type: str
         fields = {"risks": labels.get("upstream_risks"), "environments": labels.get("environment_names")}
     elif source == "trace-ai-labs/pact":
         fields = {key: labels.get(key) for key in ("scenario", "group", "pressure", "mode")}
+    elif source.startswith("MurrayTom/TS-Bench/"):
+        fields = {key: str(labels[key]) for key in ("Harmfulness_Rating", "score") if key in labels}
     elif source.startswith("patronus-ai/trail-benchmark/"):
         fields = {"error_categories": labels.get("error_categories")}
     elif source.startswith("microsoft/AgentRx/"):
