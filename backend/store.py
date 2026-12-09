@@ -209,12 +209,18 @@ class Store:
 
     def dataset_categories(self, dataset_id: str) -> list[dict]:
         with self.connect() as db:
-            rows = db.execute("""SELECT json_extract(category.value, '$.field') AS field,
-                                        json_extract(category.value, '$.value') AS value, COUNT(*) AS count
-                                 FROM cases c JOIN datasets d ON d.id=c.dataset_id,
-                                      json_each(native_categories(d.source, c.labels, c.task_type, c.fault_type)) category
-                                 WHERE c.dataset_id=?
-                                 GROUP BY field, value ORDER BY field, count DESC, value""", (dataset_id,)).fetchall()
+            rows = db.execute("""WITH tags AS (
+                                     SELECT c.id AS case_id, json_extract(category.value, '$.field') AS field,
+                                            json_extract(category.value, '$.value') AS value
+                                     FROM cases c JOIN datasets d ON d.id=c.dataset_id,
+                                          json_each(native_categories(d.source, c.labels, c.task_type, c.fault_type)) category
+                                     WHERE c.dataset_id=?
+                                 ), coverage AS (
+                                     SELECT field, COUNT(DISTINCT case_id) AS covered FROM tags GROUP BY field
+                                 )
+                                 SELECT tags.field, tags.value, COUNT(*) AS count, coverage.covered
+                                 FROM tags JOIN coverage ON coverage.field=tags.field
+                                 GROUP BY tags.field, tags.value ORDER BY tags.field, count DESC, tags.value""", (dataset_id,)).fetchall()
         return [dict(row) for row in rows]
 
     def revise_case(self, case_id: str, changes: dict):

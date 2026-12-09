@@ -3,6 +3,7 @@ import { ListChecks, Play, Save, Upload } from "lucide-react";
 import { api, post, pretty, RecordData } from "../api";
 import { Badge, Empty, EventRow, JsonView, Modal, Panel } from "../components";
 import { BatchRunner } from "./BatchRunner";
+import { CategoryOverview, type CategoryCount } from "./CategoryOverview";
 import { DatasetLibrary } from "./DatasetLibrary";
 import { DatasetUpload } from "./DatasetUpload";
 
@@ -26,7 +27,7 @@ export function Datasets({ initialDataset, datasets, registry, modelConfigured, 
   const [outcome, setOutcome] = useState("");
   const [categoryField, setCategoryField] = useState("");
   const [categoryValue, setCategoryValue] = useState("");
-  const [loadedCategories, setCategories] = useState<{ dataset: string; items: RecordData[] } | null>(null);
+  const [loadedCategories, setCategories] = useState<{ dataset: string; items: CategoryCount[] } | null>(null);
   const [loadedCases, setCases] = useState<RecordData | null>(null);
   const [offset, setOffset] = useState(0);
   const [selected, setSelected] = useState<RecordData | null>(null);
@@ -53,10 +54,8 @@ export function Datasets({ initialDataset, datasets, registry, modelConfigured, 
   const categoryFields = [...new Set(categories.map(item => String(item.field)))];
   const activeField = categoryField || (categoryFields.includes("real_world_harm") ? "real_world_harm" : categoryFields[0]);
   const activeCategories = categories.filter(item => item.field === activeField);
-  const largestCategory = Math.max(1, ...activeCategories.map(item => Number(item.count)));
-
-  function selectCategory(value: string) {
-    setCategoryField(activeField);
+  function selectCategory(field: string, value: string) {
+    setCategoryField(field);
     setCategoryValue(value);
     setOffset(0);
   }
@@ -64,7 +63,7 @@ export function Datasets({ initialDataset, datasets, registry, modelConfigured, 
   useEffect(() => {
     if (!dataset) return;
     const request = new AbortController();
-    api<RecordData[]>(`/datasets/${dataset}/categories`, { signal: request.signal }).then(items => {
+    api<CategoryCount[]>(`/datasets/${dataset}/categories`, { signal: request.signal }).then(items => {
       if (!request.signal.aborted) setCategories({ dataset, items });
     }).catch(error => {
       if (!request.signal.aborted) fail(error.message);
@@ -198,25 +197,15 @@ export function Datasets({ initialDataset, datasets, registry, modelConfigured, 
             </select>
           </label>
           <label>原生标签
-            <select value={categoryValue} onChange={event => selectCategory(event.target.value)}>
+            <select value={categoryValue} onChange={event => selectCategory(activeField, event.target.value)}>
               <option value="">全部标签</option>
               {activeCategories.map(item =>
                 <option key={item.value} value={item.value}>{item.value} ({item.count.toLocaleString()})</option>)}
             </select>
           </label>
         </div>}
-        {activeCategories.length > 0 && <details className="native-category-chart" open>
-          <summary>{activeField} · 标签分布</summary>
-          <p>点击标签筛选案例，再点一次清除。数量按当前子集统计，同一案例可有多个标签。</p>
-          <div className="native-category-bars" role="group" aria-label="原生标签分布">
-            {activeCategories.map(item => <button type="button" key={item.value} aria-pressed={categoryValue === item.value}
-              onClick={() => selectCategory(categoryValue === item.value ? "" : item.value)}>
-              <span className="native-bar-label">{item.value}</span>
-              <span className="native-bar-track" aria-hidden="true"><span style={{width: `${100 * item.count / largestCategory}%`}} /></span>
-              <strong>{item.count.toLocaleString()}</strong>
-            </button>)}
-          </div>
-        </details>}
+        {selectedDataset && categories.length > 0 && <CategoryOverview key={dataset} categories={categories}
+          datasetCount={selectedDataset.case_count} field={activeField} value={categoryValue} onSelect={selectCategory} />}
         <div className="table-wrap" role="region" aria-label="案例目录表格" tabIndex={0}>
           <table className="case-table">
             <thead><tr><th>任务与编号</th><th className="case-extra">来源</th><th className="case-extra">类别</th><th>状态</th><th className="case-extra">记录</th><th>操作</th></tr></thead>
