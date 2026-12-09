@@ -24,7 +24,8 @@ SPLITS = (
 
 def read_split(path: Path, *, split: str, expected: tuple[int, int, int]):
     counts = Counter()
-    with httpx.Client(timeout=90, follow_redirects=True, trust_env=False) as client:
+    transport = httpx.HTTPTransport(local_address="0.0.0.0", retries=2)
+    with httpx.Client(transport=transport, timeout=30, follow_redirects=True, trust_env=False) as client:
         with client.stream("GET", f"{RELEASE}/{path}") as response:
             response.raise_for_status()
             for line in response.iter_lines():
