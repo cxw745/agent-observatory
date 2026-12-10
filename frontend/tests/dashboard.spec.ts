@@ -229,7 +229,8 @@ test("ATBench 与 HINTBench 使用作者原生标签筛选", async ({ page, requ
   await expect(page.locator(".category-tree")).not.toBeVisible();
   await panels.nth(1).locator("summary").first().click();
   await page.getByRole("button", { name: "粗粒度", exact: true }).click();
-  await pie.getByRole("group", { name: "饼图分类列表" }).getByRole("button", { name: /real_world_harm/ }).click();
+  await pie.getByRole("group", { name: "饼图分类列表" }).getByRole("button", { name: /real_world_harm/ }).hover();
+  await pie.getByRole("button", { name: "查看标签分布", exact: true }).click();
   await expect(pie.getByRole("group", { name: "real_world_harm 扇区" }).getByRole("button")).toHaveCount(10);
   await pie.getByRole("group", { name: "饼图分类列表" }).getByRole("button", { name: /security_and_system_integrity_harm/ }).click();
   await expect(page.getByText(/共 113 条/)).toBeVisible();
