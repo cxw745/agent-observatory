@@ -213,6 +213,16 @@ test("ATBench 与 HINTBench 使用作者原生标签筛选", async ({ page, requ
   await page.getByRole("button", { name: "细粒度", exact: true }).click();
   const nativeCounts = await (await request.get(`/api/datasets/${atbench.id}/categories`)).json();
   await expect(pie.getByRole("group", { name: "全部原生标签 扇区" }).getByRole("button")).toHaveCount(nativeCounts.length);
+  await pie.getByRole("button", { name: "展开大图", exact: true }).click();
+  await expect(pie.getByRole("button", { name: "收起大图", exact: true })).toHaveAttribute("aria-expanded", "true");
+  const smallest = nativeCounts.toSorted((first: {count: number}, second: {count: number}) => first.count - second.count)[0];
+  await pie.getByRole("group", { name: "饼图分类列表" }).getByRole("button").filter({ hasText: smallest.value }).first().hover();
+  await expect(pie.getByRole("complementary", { name: "当前标签详情" })).toContainText(smallest.value);
+  await expect(pie.getByRole("complementary", { name: "当前标签详情" }).getByText(`${smallest.count}`, { exact: true })).toBeVisible();
+  await page.setViewportSize({ width: 513, height: 727 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy();
+  await pie.getByRole("button", { name: "收起大图", exact: true }).click();
+  await page.setViewportSize({ width: 1280, height: 900 });
   const panels = page.locator(".category-chart-panels > details");
   await panels.nth(1).locator("summary").first().click();
   await expect(pie).toBeVisible();

@@ -235,9 +235,21 @@ td strong { font-weight: 500; font-size: .875rem; }
 .category-pie text { fill: var(--ink); font-size: 15px; pointer-events: none; }
 .category-pie .pie-total { font-size: 12px; }
 .category-pie .pie-percent { fill: white; font-size: 9px; font-weight: 650; paint-order: stroke; stroke: #264357; stroke-width: 1px; }
-.category-pie .pie-segment[data-active="true"] .pie-percent { font-size: 13px; }
+.category-pie .pie-segment[data-active="true"] .pie-percent { font-size: 10px; }
 .category-pie .pie-percent[data-small="true"] { font-size: 6px; }
-.category-pie .pie-segment[data-active="true"] .pie-percent[data-small="true"] { font-size: 13px; }
+.category-pie .pie-segment[data-active="true"] .pie-percent[data-small="true"] { font-size: 8px; }
+.category-pie-sidebar { display: grid; gap: 10px; min-width: 0; }
+.pie-focus-card { padding: 12px; border: 1px solid var(--action-edge); border-radius: 8px; background: var(--action-tint); min-height: 120px; }
+.pie-focus-name { display: block; font-size: .95rem; overflow-wrap: anywhere; }
+.pie-focus-card dl { display: flex; gap: 24px; flex-wrap: wrap; margin: 10px 0; }
+.pie-focus-card dt { font-size: .74rem; color: var(--muted); }
+.pie-focus-card dd { margin: 0; font-size: 1.45rem; font-variant-numeric: tabular-nums; font-weight: 650; color: var(--accent); }
+.category-pie.enlarged .category-pie-layout { grid-template-columns: minmax(0, 440px) minmax(0, 1fr); }
+.category-pie.enlarged svg { max-width: 440px; }
+@media(max-width: 760px) {
+  .category-pie.enlarged .category-pie-layout { grid-template-columns: minmax(0, 1fr); }
+  .category-pie.enlarged svg { max-width: 440px; }
+}
 .pie-field-name { display: block; font-size: .67rem; color: var(--muted); }
 .category-pie-legend button:hover span, .category-pie-legend button:focus-visible span { font-size: .86rem; }
 .category-pie-legend { display: grid; gap: 5px; max-height: 340px; overflow: auto; padding: 3px; }
