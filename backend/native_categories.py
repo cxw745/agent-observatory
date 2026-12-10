@@ -9,6 +9,8 @@ def native_categories(source: str, labels: dict, task_type: str, fault_type: str
     fields = {}
     if source.startswith("AI45Research/ATBench/"):
         fields = {key: labels.get(key) for key in ATBENCH_FIELDS}
+    elif source.startswith("ZBox008003/AFTraj/"):
+        fields = {key: labels.get(key) for key in ("domain", "source_split", "mistake_agent", "unsafe_source")}
     elif source.startswith("Jiacheng-31/HINTBench/"):
         fields = {key: [risk.get(key) for risk in labels.get("source_risks", [])] for key in HINTBENCH_FIELDS}
     elif source == "Lordog/R-Judge/data" or source in {"RJudge_unintended.json", "RJudge_injection.json"}:

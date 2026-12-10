@@ -1,5 +1,7 @@
 # 数据管理
 
+AgentForesight 的 AFTraj-2K 以固定版本 `e41640dae96078415c3b57d6d954a0c07aea5b4e` 纳入可靠性诊断，两个子集分别为 safe 1,158 条和 unsafe 1,114 条。保留 `domain`、`mistake_agent`、`unsafe_source` 和论文测试划分，包含 math 792、coding 608、agentic 872 条。作者 safe/unsafe 表示轨迹是否存在任务关键错误。代码 MIT，数据 CC BY 4.0。[项目页](https://zbox1005.github.io/agent-foresight/) · [作者数据卡](https://huggingface.co/datasets/ZBox008003/AFTraj) · [论文](https://arxiv.org/abs/2605.08715)
+
 分类环形图先展示各原生字段，点选字段后展示该字段内全部标签的数量和比例。扇区与右侧图例都可点击，标签选择同步案例列表。字段总览以各字段覆盖量之和为分母，标签图以该字段的标签计数合计为分母。多标签案例可计入多个标签，界面同时标明统计口径。
 
 分类统计支持逐字段展开、收起和全部展开。每个字段显示去重后的案例覆盖量和标签数，每个标签显示对应案例数。点选标签后，案例列表使用同一个原生字段和值进行筛选。一个案例含多个标签时，可出现在多个标签下。
