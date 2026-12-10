@@ -234,6 +234,12 @@ td strong { font-weight: 500; font-size: .875rem; }
 .category-pie circle:hover { stroke-width: 38; }
 .category-pie text { fill: var(--ink); font-size: 15px; pointer-events: none; }
 .category-pie .pie-total { font-size: 12px; }
+.category-pie .pie-percent { fill: white; font-size: 9px; font-weight: 650; paint-order: stroke; stroke: #264357; stroke-width: 1px; }
+.category-pie .pie-segment[data-active="true"] .pie-percent { font-size: 13px; }
+.category-pie .pie-percent[data-small="true"] { font-size: 6px; }
+.category-pie .pie-segment[data-active="true"] .pie-percent[data-small="true"] { font-size: 13px; }
+.pie-field-name { display: block; font-size: .67rem; color: var(--muted); }
+.category-pie-legend button:hover span, .category-pie-legend button:focus-visible span { font-size: .86rem; }
 .category-pie-legend { display: grid; gap: 5px; max-height: 340px; overflow: auto; padding: 3px; }
 .category-pie-legend button { display: grid; grid-template-columns: 9px minmax(0, 1fr) auto auto; gap: 8px; align-items: center;
   text-align: left; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); padding: 6px 8px; font-size: .77rem; }
