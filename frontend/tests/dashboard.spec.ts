@@ -203,6 +203,15 @@ test("ATBench 与 HINTBench 使用作者原生标签筛选", async ({ page, requ
   const hintbench = datasets.find((item: { source: string }) => item.source === "Jiacheng-31/HINTBench/test");
   await page.goto(`/#page=datasets&dataset=${atbench.id}`);
   const harm = "security_and_system_integrity_harm";
+  const pie = page.getByRole("region", { name: "分类环形图" });
+  await expect(pie.getByRole("group", { name: "分类字段总览 扇区" }).getByRole("button")).toHaveCount(3);
+  await pie.getByRole("group", { name: "饼图分类列表" }).getByRole("button", { name: /real_world_harm/ }).click();
+  await expect(pie.getByRole("group", { name: "real_world_harm 扇区" }).getByRole("button")).toHaveCount(10);
+  await pie.getByRole("group", { name: "饼图分类列表" }).getByRole("button", { name: /security_and_system_integrity_harm/ }).click();
+  await expect(page.getByText(/共 113 条/)).toBeVisible();
+  await pie.getByRole("button", { name: "返回分类总览" }).click();
+  await expect(pie.getByRole("group", { name: "分类字段总览 扇区" }).getByRole("button")).toHaveCount(3);
+  await page.getByRole("button", { name: "清除标签筛选", exact: true }).click();
   await page.getByRole("button", { name: "收起全部字段", exact: true }).click();
   await page.getByRole("button", { name: /real_world_harm/ }).click();
   const bar = page.getByRole("group", { name: "real_world_harm 标签分布" }).getByRole("button", { name: `${harm} 113` });

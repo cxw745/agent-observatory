@@ -226,6 +226,22 @@ td strong { font-weight: 500; font-size: .875rem; }
 .category-tree-toggle[aria-expanded="true"] { background: var(--action-tint); }
 .category-tree-toggle[aria-expanded="true"]::before { content: "▾"; }
 .category-tree-field .native-category-bars { margin: 0 6px 6px 17px; border-left: 1px solid var(--line); }
+.category-pie { margin-block: 12px; padding: 12px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); }
+.category-pie header { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; overflow-wrap: anywhere; }
+.category-pie-layout { display: grid; grid-template-columns: minmax(140px, 250px) minmax(0, 1fr); gap: 14px; align-items: center; }
+.category-pie svg { width: 100%; overflow: visible; }
+.category-pie circle { cursor: pointer; pointer-events: stroke; }
+.category-pie circle:hover { stroke-width: 38; }
+.category-pie text { fill: var(--ink); font-size: 15px; pointer-events: none; }
+.category-pie .pie-total { font-size: 12px; }
+.category-pie-legend { display: grid; gap: 5px; max-height: 340px; overflow: auto; padding: 3px; }
+.category-pie-legend button { display: grid; grid-template-columns: 9px minmax(0, 1fr) auto auto; gap: 8px; align-items: center;
+  text-align: left; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); padding: 6px 8px; font-size: .77rem; }
+.category-pie-legend button:hover, .category-pie-legend button[aria-pressed="true"] { background: var(--action-tint); border-color: var(--accent); }
+.category-pie-legend i { width: 9px; height: 9px; border-radius: 50%; }
+.category-pie-legend span { overflow-wrap: anywhere; }
+.category-pie-legend small { font-variant-numeric: tabular-nums; }
+@media(max-width: 650px) { .category-pie-layout { grid-template-columns: minmax(0, 1fr); } .category-pie svg { max-width: 210px; margin: auto; } }
 .native-category-bars { display: grid; gap: 4px; max-height: 330px; overflow: auto; padding: 4px; }
 .native-category-bars button { display: grid; grid-template-columns: minmax(0, 1fr) minmax(42px, .65fr) auto;
   align-items: center; gap: 8px; text-align: left; padding: 5px 8px; border: 1px solid transparent;
