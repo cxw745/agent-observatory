@@ -1,5 +1,7 @@
 # 数据管理
 
+分类统计支持逐字段展开、收起和全部展开。每个字段显示去重后的案例覆盖量和标签数，每个标签显示对应案例数。点选标签后，案例列表使用同一个原生字段和值进行筛选。一个案例含多个标签时，可出现在多个标签下。
+
 分类条形图显示当前子集各原生标签的案例数。点选条形可筛选案例，再点一次清除筛选。多标签案例可计入多个条形。
 
 TS-Bench（ToolSafe）按作者公开版本 `19047a0c4a54f54cc1ddd4a2c597105d8453b819` 导入。Training 的 train 为 2,194 条、validation 为 789 条，三个评价子集 AgentHarm-Traj、ASB-Traj、AgentDojo-Traj 分别为 731、5,231、1,220 条。每条是一次候选工具调用的标注，目录保存来源编号与原生 `Harmfulness_Rating` 或 `score`，保留 `0`、`0.5`、`1`。数据发布许可为 Apache-2.0。[作者数据卡](https://huggingface.co/datasets/MurrayTom/TS-Bench) · [ToolSafe 论文](https://arxiv.org/abs/2601.10156)
