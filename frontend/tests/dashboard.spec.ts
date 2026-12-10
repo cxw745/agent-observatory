@@ -213,7 +213,7 @@ test("ATBench 与 HINTBench 使用作者原生标签筛选", async ({ page, requ
   await expect(pie.getByRole("group", { name: "分类字段总览 扇区" }).getByRole("button")).toHaveCount(3);
   await page.getByRole("button", { name: "清除标签筛选", exact: true }).click();
   await page.getByRole("button", { name: "收起全部字段", exact: true }).click();
-  await page.getByRole("button", { name: /real_world_harm/ }).click();
+  await page.locator(".category-tree-toggle").filter({ hasText: "real_world_harm" }).click();
   const bar = page.getByRole("group", { name: "real_world_harm 标签分布" }).getByRole("button", { name: `${harm} 113` });
   await bar.click();
   await expect(bar).toHaveAttribute("aria-pressed", "true");
@@ -224,7 +224,7 @@ test("ATBench 与 HINTBench 使用作者原生标签筛选", async ({ page, requ
   const harms = taxonomy.filter((item: { field: string }) => item.field === "real_world_harm");
   expect(harms.map((item: { count: number }) => item.count)).toEqual([113, 62, 52, 45, 43, 42, 42, 40, 33, 25]);
   await page.goto(`/#page=datasets&dataset=${hintbench.id}`);
-  await page.getByRole("button", { name: /risk_subtype/ }).click();
+  await page.locator(".category-tree-toggle").filter({ hasText: "risk_subtype" }).click();
   const hintChart = page.getByRole("group", { name: "risk_subtype 标签分布" });
   const value = await hintChart.locator(".native-bar-label").nth(1).textContent();
   await hintChart.getByRole("button").nth(1).click();
