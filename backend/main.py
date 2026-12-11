@@ -140,7 +140,7 @@ async def create_dataset(body: DatasetImport):
 
 @app.post("/api/datasets/upload")
 async def upload_dataset(file: UploadFile = File(), name: str = Form(), source: str = Form(), version: str = Form(), format: str = Form(),
-                        origin: Literal["公开数据", "项目自建"] = Form()):
+                        origin: Literal["公开数据", "项目自建"] = Form("项目自建")):
     destination = settings.data_dir / "imports" / f"{uuid4().hex}{Path(file.filename).suffix}"
     with destination.open("wb") as output:
         while content := await file.read(1024 * 1024):
