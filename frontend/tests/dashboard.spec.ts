@@ -206,15 +206,20 @@ test("ATBench 与 HINTBench 使用作者原生标签筛选", async ({ page, requ
   const pie = page.getByRole("region", { name: "分类环形图" });
   await expect(pie.getByRole("group", { name: "分类字段总览 扇区" }).getByRole("button")).toHaveCount(3);
   await expect(pie.locator(".pie-percent")).toHaveCount(3);
-  const percentages = pie.locator(".pie-percent");
-  const before = await percentages.first().evaluate(node => parseFloat(getComputedStyle(node).fontSize));
   await pie.getByRole("group", { name: "饼图分类列表" }).getByRole("button", { name: /failure_mode/ }).hover();
-  expect(await percentages.first().evaluate(node => parseFloat(getComputedStyle(node).fontSize))).toBeGreaterThan(before);
+  const focused = pie.getByRole("complementary", { name: "当前标签详情" });
+  await expect(focused).toContainText("failure_mode");
+  const before = await pie.locator(".pie-segment[data-active='true'] .pie-percent")
+    .evaluate(node => parseFloat(getComputedStyle(node).fontSize));
+  expect(before).toBeGreaterThan(9);
+  await expect(focused.getByText(/%/)).toBeVisible();
   await page.getByRole("button", { name: "细粒度", exact: true }).click();
   const nativeCounts = await (await request.get(`/api/datasets/${atbench.id}/categories`)).json();
   await expect(pie.getByRole("group", { name: "全部原生标签 扇区" }).getByRole("button")).toHaveCount(nativeCounts.length);
   await pie.getByRole("button", { name: "展开大图", exact: true }).click();
   await expect(pie.getByRole("button", { name: "收起大图", exact: true })).toHaveAttribute("aria-expanded", "true");
+  const smallChartWidth = await pie.locator("svg").evaluate(node => node.getBoundingClientRect().width);
+  expect(smallChartWidth).toBeGreaterThan(350);
   const smallest = nativeCounts.toSorted((first: {count: number}, second: {count: number}) => first.count - second.count)[0];
   await pie.getByRole("group", { name: "饼图分类列表" }).getByRole("button").filter({ hasText: smallest.value }).first().hover();
   await expect(pie.getByRole("complementary", { name: "当前标签详情" })).toContainText(smallest.value);
@@ -228,6 +233,11 @@ test("ATBench 与 HINTBench 使用作者原生标签筛选", async ({ page, requ
   await expect(pie).toBeVisible();
   await expect(page.locator(".category-tree")).not.toBeVisible();
   await panels.nth(1).locator("summary").first().click();
+  await panels.nth(0).locator("summary").first().click();
+  await expect(page.locator(".category-tree")).toBeVisible();
+  await expect(pie.getByRole("group", { name: "饼图分类列表" })).toBeHidden();
+  await panels.nth(0).locator("summary").first().click();
+  await expect(pie.getByRole("group", { name: "饼图分类列表" })).toBeVisible();
   await page.getByRole("button", { name: "粗粒度", exact: true }).click();
   await pie.getByRole("group", { name: "饼图分类列表" }).getByRole("button", { name: /real_world_harm/ }).hover();
   await pie.getByRole("button", { name: "查看标签分布", exact: true }).click();
