@@ -81,8 +81,6 @@ def test_dataset_origin_filter_separates_public_and_project_records(tmp_path):
     open_cases = store.list_cases(dataset_origin="open")
     project_cases = store.list_cases(dataset_origin="project")
     assert open_cases["total"] == 1
-    assert open_cases["items"][0]["dataset_source"] == "public/source"
+    assert open_cases["items"][0]["dataset_name"] == "数据集 0"
     assert project_cases["total"] == 2
-    assert {item["dataset_source"] for item in project_cases["items"]} == {
-        "project/source", "agent-observatory/live",
-    }
+    assert {item["dataset_name"] for item in project_cases["items"]} == {"数据集 1", "数据集 2"}
