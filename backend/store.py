@@ -176,7 +176,7 @@ class Store:
         return datasets
 
     def list_cases(self, dataset_id=None, outcome=None, fault_type=None, task_type=None, search=None, limit=100, offset=0,
-                   audit_domain=None, category_field=None, category_value=None):
+                   audit_domain=None, category_field=None, category_value=None, dataset_origin=None):
         clauses = []
         values = []
         for key, value in [("dataset_id", dataset_id), ("outcome", outcome), ("fault_type", fault_type), ("task_type", task_type)]:
@@ -189,6 +189,10 @@ class Store:
         if audit_domain:
             clauses.append(f"COALESCE(json_extract(c.labels, '$.audit_domain'), {DATASET_DOMAIN_SQL})=?")
             values.append(audit_domain)
+        if dataset_origin == "project":
+            clauses.append("(d.source='agent-observatory/live' OR json_extract(d.metadata, '$.origin') IN ('项目自建', '实际执行与系统采集', '既有真实实验配对文件', '本地导入') OR d.version LIKE 'browser-%' OR d.source LIKE '%/browser-validation%')")
+        elif dataset_origin == "open":
+            clauses.append("(d.source<>'agent-observatory/live' AND COALESCE(json_extract(d.metadata, '$.origin'), '公开数据') NOT IN ('项目自建', '实际执行与系统采集', '既有真实实验配对文件', '本地导入') AND d.version NOT LIKE 'browser-%' AND d.source NOT LIKE '%/browser-validation%')")
         if category_field and category_value:
             clauses.append("""EXISTS (SELECT 1 FROM json_each(native_categories(d.source, c.labels, c.task_type, c.fault_type)) category
                                WHERE json_extract(category.value, '$.field')=? AND json_extract(category.value, '$.value')=?)""")

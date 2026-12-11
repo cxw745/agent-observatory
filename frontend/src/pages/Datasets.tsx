@@ -4,7 +4,7 @@ import { api, post, pretty, RecordData } from "../api";
 import { Badge, Empty, EventRow, JsonView, Modal, Panel } from "../components";
 import { BatchRunner } from "./BatchRunner";
 import { CategoryOverview, type CategoryCount } from "./CategoryOverview";
-import { DatasetLibrary } from "./DatasetLibrary";
+import { DatasetLibrary, datasetOrigin } from "./DatasetLibrary";
 import { DatasetUpload } from "./DatasetUpload";
 
 type Props = {
@@ -22,6 +22,8 @@ const emptyCases = { total: 0, items: [] };
 export function Datasets({ initialDataset, datasets, registry, modelConfigured, onRun, refresh, fail }: Props) {
   const [dataset, setDataset] = useState(initialDataset);
   const [domain, setDomain] = useState(initialDataset ? "" : "security");
+  const [origin, setOrigin] = useState<"open" | "project">(() => datasets.find(item => item.id === initialDataset)
+    ? datasetOrigin(datasets.find(item => item.id === initialDataset)!) : "open");
   const [query, setQuery] = useState("");
   const [libraryQuery, setLibraryQuery] = useState("");
   const [outcome, setOutcome] = useState("");
@@ -39,6 +41,7 @@ export function Datasets({ initialDataset, datasets, registry, modelConfigured, 
 
   const parameters = new URLSearchParams({ limit: "30", offset: String(offset) });
   if (dataset) parameters.set("dataset_id", dataset);
+  if (!dataset) parameters.set("dataset_origin", origin);
   if (domain) parameters.set("audit_domain", domain);
   if (query.trim()) parameters.set("search", query.trim());
   if (outcome) parameters.set("outcome", outcome);
@@ -157,7 +160,9 @@ export function Datasets({ initialDataset, datasets, registry, modelConfigured, 
         </div>
         <button className="button primary" onClick={() => setUpload(true)}><Upload size={17} />导入数据</button>
       </div>
-      <DatasetLibrary datasets={datasets} dataset={dataset} domain={domain} search={libraryQuery} onSearch={setLibraryQuery}
+      <DatasetLibrary datasets={datasets} dataset={dataset} domain={domain} search={libraryQuery} origin={origin} onOrigin={value => {
+        setOrigin(value); changeDataset(""); setOffset(0);
+      }} onSearch={setLibraryQuery}
         onDomain={value => { setDomain(value); changeDataset(""); }} onClear={clearFilters}
         onSelect={id => changeDataset(dataset === id ? "" : id)} />
       <Panel

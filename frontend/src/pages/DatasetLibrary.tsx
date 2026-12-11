@@ -11,11 +11,20 @@ type Props = {
   dataset: string;
   domain: string;
   search: string;
+  origin: "open" | "project";
+  onOrigin: (origin: "open" | "project") => void;
   onSelect: (id: string) => void;
   onDomain: (domain: string) => void;
   onSearch: (search: string) => void;
   onClear: () => void;
 };
+
+export function datasetOrigin(item: RecordData): "open" | "project" {
+  const origin = item.metadata.origin;
+  return item.source === "agent-observatory/live" || item.version.startsWith("browser-") || item.source.includes("/browser-validation")
+    || ["项目自建", "实际执行与系统采集", "既有真实实验配对文件", "本地导入"].includes(String(origin))
+    ? "project" : "open";
+}
 
 const byName = new Intl.Collator("zh-CN", { numeric: true, sensitivity: "base" });
 const dateLabel = new Intl.DateTimeFormat("zh-CN", { dateStyle: "medium", timeZone: "Asia/Shanghai" });
@@ -100,11 +109,12 @@ function DatasetFamily({ name, items, count, timestamp, selected, open, onToggle
   </section>;
 }
 
-export function DatasetLibrary({ datasets, dataset, domain, search, onSelect, onDomain, onSearch, onClear }: Props) {
+export function DatasetLibrary({ datasets, dataset, domain, search, origin, onOrigin, onSelect, onDomain, onSearch, onClear }: Props) {
   const [sort, setSort] = useState<SortOrder>("name-asc");
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const needle = search.trim().toLowerCase();
-  const groups = groupDatasets(datasets, domain).map(group => {
+  const sourceDatasets = datasets.filter(item => datasetOrigin(item) === origin);
+  const groups = groupDatasets(sourceDatasets, domain).map(group => {
     const items = group.entries.filter(item => `${group.name} ${item.name} ${item.source} ${item.version}`.toLowerCase().includes(needle))
       .map(item => ({ item, name: item.name as string, timestamp: Date.parse(item.created_at) }))
       .sort((first, second) => compareEntries(first, second, sort));
@@ -139,6 +149,12 @@ export function DatasetLibrary({ datasets, dataset, domain, search, onSelect, on
         </select>
       </label>
     </div>
+    <div className="dataset-origin-switch" role="tablist" aria-label="数据来源">
+      <button role="tab" aria-selected={origin === "open"} onClick={() => onOrigin("open")}>开源数据 <span>{datasets.filter(item => datasetOrigin(item) === "open").length}</span></button>
+      <button role="tab" aria-selected={origin === "project"} onClick={() => onOrigin("project")}>项目数据 <span>{datasets.filter(item => datasetOrigin(item) === "project").length}</span></button>
+    </div>
+    <p className="dataset-origin-hint">{origin === "open" ? "公开发布的数据集与基准任务。" : "现场采集、自建实验和本地导入的数据，可用于持续扩充项目数据集。"}</p>
+    {origin === "project" && <a className="dataset-capture-link" href="#page=workspace">前往现场任务与批量采集</a>}
     <div className="dataset-grid" role="region" aria-label="数据集系列">
       {groups.map(group => {
         const open = expanded[group.name] ?? Boolean(needle || group.items.some(item => item.id === dataset));

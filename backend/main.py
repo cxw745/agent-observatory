@@ -139,12 +139,14 @@ async def create_dataset(body: DatasetImport):
 
 
 @app.post("/api/datasets/upload")
-async def upload_dataset(file: UploadFile = File(), name: str = Form(), source: str = Form(), version: str = Form(), format: str = Form()):
+async def upload_dataset(file: UploadFile = File(), name: str = Form(), source: str = Form(), version: str = Form(), format: str = Form(),
+                        origin: Literal["公开数据", "项目自建"] = Form()):
     destination = settings.data_dir / "imports" / f"{uuid4().hex}{Path(file.filename).suffix}"
     with destination.open("wb") as output:
         while content := await file.read(1024 * 1024):
             output.write(content)
-    body = DatasetImport(name=name, source=source, version=version, format=format, path=str(destination))
+    body = DatasetImport(name=name, source=source, version=version, format=format, path=str(destination),
+                         metadata={"origin": origin})
     return await asyncio.to_thread(import_dataset, store, body)
 
 
@@ -152,9 +154,10 @@ async def upload_dataset(file: UploadFile = File(), name: str = Form(), source: 
 async def cases(dataset_id: str | None = None, outcome: str | None = None, fault_type: str | None = None,
                 task_type: str | None = None, search: str | None = None, limit: int = 100, offset: int = 0,
                 audit_domain: Literal["security", "reliability", "task_input", "unclassified"] | None = None,
-                category_field: str | None = None, category_value: str | None = None):
+                category_field: str | None = None, category_value: str | None = None,
+                dataset_origin: Literal["open", "project"] | None = None):
     return store.list_cases(dataset_id, outcome, fault_type, task_type, search, limit, offset, audit_domain,
-                            category_field, category_value)
+                            category_field, category_value, dataset_origin)
 
 
 @app.get("/api/datasets/{dataset_id}/categories")

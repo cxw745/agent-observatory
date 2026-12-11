@@ -33,6 +33,12 @@ export function DatasetUpload({ onClose, onImported }: Props) {
         <form className="modal-content" onSubmit={submit}>
           <label>数据集名称<input name="name" required placeholder="例如：本周故障案例" /></label>
           <label>来源<input name="source" required placeholder="仓库地址或采集来源" /></label>
+          <label>数据归属
+            <select name="origin" defaultValue="项目自建">
+              <option value="项目自建">项目数据（自行采集、实验或导入）</option>
+              <option value="公开数据">开源数据（公开发布的数据集）</option>
+            </select>
+          </label>
           <div className="form-grid">
             <label>版本<input name="version" required placeholder="v1" /></label>
             <label>
